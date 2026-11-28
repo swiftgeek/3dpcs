@@ -10,8 +10,7 @@ ANDROID_JAR := $(PLATFORM)/android.jar
 AAPT2 := $(TOOLS)/aapt2
 D8 := $(TOOLS)/d8
 KOTLINC := $(shell command -v kotlinc 2>/dev/null)
-# Override KOTLIN_STDLIB if kotlinc cannot report its runtime JAR or is a custom wrapper.
-KOTLIN_STDLIB ?= $(shell if [ -n "$(KOTLINC)" ]; then $(KOTLINC) -e 'println(java.io.File(Unit::class.java.protectionDomain.codeSource.location.toURI()).path)' 2>/dev/null; fi)
+KOTLIN_STDLIB ?=
 APK := $(BUILD)/3dpcs-unsigned.apk
 RESOURCE_FILES := $(shell find $(RESOURCES) -type f 2>/dev/null)
 
@@ -28,12 +27,17 @@ $(BUILD)/app.jar: $(SOURCE) $(COMPAT_SOURCE) $(ANDROID_JAR) | $(BUILD)
 	@if [ -z "$(KOTLINC)" ]; then echo 'Install a standalone Kotlin compiler and put kotlinc on PATH.' >&2; exit 1; fi
 	$(KOTLINC) $(SOURCE) $(COMPAT_SOURCE) -jvm-target 1.8 -classpath $(ANDROID_JAR) -d $@
 
-$(BUILD)/kotlin-stdlib-dex/classes.dex: $(wildcard $(KOTLIN_STDLIB)) $(ANDROID_JAR) $(D8) | $(BUILD)
-	@if [ ! -f "$(KOTLIN_STDLIB)" ]; then echo 'Could not locate kotlin-stdlib.jar with kotlinc -e; set KOTLIN_STDLIB to its path.' >&2; exit 1; fi
+$(BUILD)/kotlin-stdlib-dex/classes.dex: $(ANDROID_JAR) $(D8) | $(BUILD)
 	@if [ -z "$(TOOLS)" ]; then echo 'Android build-tools are required in the local SDK.' >&2; exit 1; fi
-	rm -rf $(BUILD)/kotlin-stdlib-dex
-	mkdir -p $(BUILD)/kotlin-stdlib-dex
-	$(D8) --intermediate --lib $(ANDROID_JAR) --min-api 23 --output $(BUILD)/kotlin-stdlib-dex $(KOTLIN_STDLIB)
+	@stdlib='$(KOTLIN_STDLIB)'; \
+	if [ -z "$$stdlib" ]; then \
+	  if [ -z "$(KOTLINC)" ]; then echo 'Install kotlinc or set KOTLIN_STDLIB to kotlin-stdlib.jar.' >&2; exit 1; fi; \
+	  stdlib=$$($(KOTLINC) -e 'println(java.io.File(Unit::class.java.protectionDomain.codeSource.location.toURI()).path)' 2>/dev/null); \
+	fi; \
+	if [ ! -f "$$stdlib" ]; then echo "Could not locate kotlin-stdlib.jar at '$$stdlib'; set KOTLIN_STDLIB to its path." >&2; exit 1; fi; \
+	rm -rf $(BUILD)/kotlin-stdlib-dex; \
+	mkdir -p $(BUILD)/kotlin-stdlib-dex; \
+	$(D8) --intermediate --lib $(ANDROID_JAR) --min-api 23 --output $(BUILD)/kotlin-stdlib-dex "$$stdlib"
 
 $(BUILD)/dex/classes.dex: $(BUILD)/app.jar $(BUILD)/kotlin-stdlib-dex/classes.dex $(ANDROID_JAR) $(D8)
 	rm -rf $(BUILD)/dex
