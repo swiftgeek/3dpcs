@@ -82,9 +82,8 @@ class MainActivity : Activity() {
         header.addView(menu, LinearLayout.LayoutParams(dp(48), dp(42)))
         root.addView(header)
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; background = rounded(Color.WHITE, 18); setPadding(dp(8), dp(8), dp(8), dp(8)) }
-        top.addView(makeDpad(), LinearLayout.LayoutParams(0, 0, 2.2f).apply { height = 0; width = 0 })
-        val dpad = top.getChildAt(0)
-        (dpad.layoutParams as LinearLayout.LayoutParams).apply { width = 0; height = 0; weight = 2.2f }
+        val dpad = makeDpad()
+        top.addView(dpad, LinearLayout.LayoutParams(0, dp(190), 2.2f))
         val zBox = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0) }
         val down = button("−", accent) { jog("Z", -step) }
         zBox.addView(down, LinearLayout.LayoutParams(dp(44), dp(48)))
@@ -93,7 +92,7 @@ class MainActivity : Activity() {
         val up = button("+", accent) { jog("Z", step) }
         zBox.addView(up, LinearLayout.LayoutParams(dp(44), dp(48)))
         top.addView(zBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.25f))
-        root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 4f).apply { top.minimumHeight = dp(205) })
+        root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(206), 4f))
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6)) }
         controls.addView(text("Step", 14, Color.DKGRAY))
         val spinner = Spinner(this)
@@ -117,7 +116,12 @@ class MainActivity : Activity() {
     }
 
     private fun makeDpad(): View {
-        val grid = android.widget.GridLayout(this).apply { rowCount = 3; columnCount = 3; useDefaultMargins = true; alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS }
+        val grid = android.widget.GridLayout(this).apply {
+            rowCount = 3
+            columnCount = 3
+            useDefaultMargins = false
+            alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS
+        }
         val up = button("▲", accent) { jog("Y", step) }
         val left = button("◀", accent) { jog("X", -step) }
         val center = text("XY", 12, 0xff77818a.toInt()).apply { gravity = Gravity.CENTER }
@@ -126,7 +130,11 @@ class MainActivity : Activity() {
         for (pair in listOf(0 to 0, 0 to 1, 0 to 2, 1 to 0, 1 to 1, 1 to 2, 2 to 0, 2 to 1, 2 to 2)) {
             val (r,c) = pair
             val v = when (r to c) { 0 to 1 -> up; 1 to 0 -> left; 1 to 1 -> center; 1 to 2 -> right; 2 to 1 -> down; else -> View(this) }
-            val lp = android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(r, 1f), android.widget.GridLayout.spec(c, 1f)).apply { width = 0; height = 0; setMargins(dp(2),dp(2),dp(2),dp(2)) }
+            val lp = android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(r, 1f), android.widget.GridLayout.spec(c, 1f)).apply {
+                width = dp(52)
+                height = dp(52)
+                setMargins(dp(2), dp(2), dp(2), dp(2))
+            }
             grid.addView(v, lp)
         }
         return grid
