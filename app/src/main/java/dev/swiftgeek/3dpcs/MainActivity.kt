@@ -76,16 +76,16 @@ class MainActivity : Activity() {
     private fun buildMain() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); setBackgroundColor(0xfff4f6f8.toInt()) }
 
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; background = rounded(Color.WHITE, 18); setPadding(dp(8), dp(8), dp(8), dp(8)) }
-        val dpadColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP; background = rounded(Color.WHITE, 18); setPadding(dp(8), dp(8), dp(8), dp(8)) }
+        val dpadColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP }
         status = text(if (connected) "Connected" else "Disconnected", 14, 0xff45515c.toInt()).apply { setTypeface(null, android.graphics.Typeface.BOLD); gravity = Gravity.START or Gravity.CENTER_VERTICAL }
         val dpadHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val menu = button("☰", accent) { showMainMenu(it) }
         dpadHeader.addView(menu, LinearLayout.LayoutParams(dp(48), dp(42)))
         dpadHeader.addView(status, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(4) })
         dpadColumn.addView(dpadHeader, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
-        dpadColumn.addView(makeDpad(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(168)))
-        top.addView(dpadColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2.2f))
+        dpadColumn.addView(makeDpad(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        top.addView(dpadColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.2f))
 
         val zBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0) }
         val up = button("+", accent) { jog("Z", step) }
@@ -94,8 +94,8 @@ class MainActivity : Activity() {
         zBox.addView(zSlider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val down = button("−", accent) { jog("Z", -step) }
         zBox.addView(down, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
-        top.addView(zBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.25f))
-        root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(246)))
+        top.addView(zBox, LinearLayout.LayoutParams(0, dp(210), 1.25f))
+        root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(226)))
 
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6)) }
         controls.addView(text("Step", 14, Color.DKGRAY))
@@ -134,7 +134,7 @@ class MainActivity : Activity() {
         for (pair in listOf(0 to 0, 0 to 1, 0 to 2, 1 to 0, 1 to 1, 1 to 2, 2 to 0, 2 to 1, 2 to 2)) {
             val (r,c) = pair
             val v = when (r to c) { 0 to 1 -> up; 1 to 0 -> left; 1 to 1 -> center; 1 to 2 -> right; 2 to 1 -> down; else -> View(this) }
-            val lp = android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(r, 1f), android.widget.GridLayout.spec(c, 1f)).apply {
+            val lp = android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(r), android.widget.GridLayout.spec(c)).apply {
                 width = dp(52)
                 height = dp(52)
                 setMargins(dp(2), dp(2), dp(2), dp(2))
