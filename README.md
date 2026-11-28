@@ -1,6 +1,6 @@
 # 3D Printer Control Stick
 
-A small, native Android application written in Kotlin. It has no Gradle project and declares no third-party libraries. The UI uses Android framework views; printer communication uses a plain TCP socket to send newline-terminated G-code over a telnet-style connection.
+A small, native Android application written in Kotlin. It has no Gradle project and declares no third-party libraries. The UI uses Android framework views; printer communication uses a plain TCP socket.
 
 ## Build (no dependency downloads)
 
@@ -10,11 +10,11 @@ Install the Android SDK and a standalone Kotlin command-line compiler yourself. 
 make
 ```
 
-The unsigned APK is written to `build/3dpcs-unsigned.apk`. Install it with `adb install -r build/3dpcs-unsigned.apk`. The local Kotlin compiler distribution's runtime is packaged in the APK so the app can run without a separate Kotlin runtime dependency.
+The unsigned APK is written to `build/3dpcs-unsigned.apk`. Install it with `adb install -r build/3dpcs-unsigned.apk`. The Kotlin standard library is dexed separately and reused on subsequent builds; `make clean` removes that cache. If `kotlinc` is a wrapper outside its Kotlin installation, set `KOTLIN_STDLIB` to the path of that installation's `lib/kotlin-stdlib.jar`.
 
 ## Notes
 
-- Connection is a direct TCP socket to the configured printer IP and port. The app expects the printer or a serial-to-network bridge to accept newline-terminated G-code over that socket; telnet negotiation variants are not implemented.
+- Connection is a direct TCP socket to the configured printer IP and port. The app expects the printer or a serial-to-network bridge to accept newline-terminated G-code over that socket; telnet negotiation is not used.
 - Use the Z slider by touching and releasing within its bounds. Moving outside its bounds visibly disables the track; releasing outside cancels the command.
 - Printer settings and panel ordering are stored locally on the device. The video panel is a placeholder; history graphs populate from `M105`/`M114` replies and periodic polling.
 - This is an initial control UI. Confirm printer configuration and keep a hand near the physical stop before moving axes.
