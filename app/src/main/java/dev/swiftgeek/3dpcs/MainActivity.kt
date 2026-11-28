@@ -52,6 +52,13 @@ class MainActivity : Activity() {
     private var psuStateLabel: TextView? = null
     private val consoleLines = mutableListOf<String>()
     private val tempHistory = mutableListOf<Float>()
+    private val bedTempHistory = mutableListOf<Float>()
+    private var nozzleTarget: Float? = null
+    private var bedTarget: Float? = null
+    private var temperatureTargetsLabel: TextView? = null
+    private var temperatureGraph: TemperatureGraph? = null
+    private val nozzleColor = 0xffe64a4a.toInt()
+    private val bedColor = 0xff2196f3.toInt()
     private val zHistory = mutableListOf<Float>()
     private var accent = Color.rgb(0, 150, 136)
     private lateinit var root: LinearLayout
@@ -144,9 +151,60 @@ class MainActivity : Activity() {
             Panel.CONSOLE -> panelHost.addView(consolePanel())
             Panel.VIDEO -> panelHost.addView(TextView(this).apply { text = "Printer video stream\n\nNot configured"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(0xff65717b.toInt()); background = rounded(Color.WHITE, 14) })
             Panel.XY -> panelHost.addView(XYPad(this))
-            Panel.TEMP -> panelHost.addView(HistoryGraph(this, "Nozzle / bed temperature (°C)", tempHistory, accent))
+            Panel.TEMP -> panelHost.addView(temperaturePanel())
             Panel.ZGRAPH -> panelHost.addView(HistoryGraph(this, "Z height (mm)", zHistory, accent))
         }
+    }
+
+    private fun temperaturePanel(): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Color.WHITE, 14); setPadding(dp(10), dp(8), dp(10), dp(8)) }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(button("Set", accent) { showTemperatureDialog() }, LinearLayout.LayoutParams(dp(76), dp(40)))
+        temperatureTargetsLabel = text("", 13, 0xff45515c.toInt()).apply { setPadding(dp(8), 0, 0, 0) }
+        header.addView(temperatureTargetsLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        box.addView(header, LinearLayout.LayoutParams(-1, dp(44)))
+        temperatureGraph = TemperatureGraph(this)
+        box.addView(temperatureGraph, LinearLayout.LayoutParams(-1, 0, 1f))
+        refreshTemperatureDisplay()
+        return box
+    }
+
+    private fun showTemperatureDialog() {
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), 0) }
+        val nozzleInput = EditText(this).apply {
+            hint = "Nozzle temperature (°C)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+            setText(nozzleTarget?.let { fmt(it) } ?: "0")
+        }
+        val bedInput = EditText(this).apply {
+            hint = "Bed temperature (°C)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+            setText(bedTarget?.let { fmt(it) } ?: "0")
+        }
+        form.addView(nozzleInput)
+        form.addView(bedInput)
+        val dialog = AlertDialog.Builder(this).setTitle("Set temperatures").setView(form)
+            .setPositiveButton("Apply", null).setNegativeButton("Cancel", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val nozzle = nozzleInput.text.toString().toFloatOrNull()
+                val bed = bedInput.text.toString().toFloatOrNull()
+                if (nozzle == null || bed == null || nozzle !in 0f..500f || bed !in 0f..200f) {
+                    Toast.makeText(this, "Enter nozzle 0–500°C and bed 0–200°C", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                sendGcode("M104 S${fmt(nozzle)}\nM140 S${fmt(bed)}")
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun refreshTemperatureDisplay() {
+        temperatureTargetsLabel?.text = "Nozzle ${nozzleTarget?.let { fmt(it) } ?: "—"}°C  ·  Bed ${bedTarget?.let { fmt(it) } ?: "—"}°C"
+        temperatureGraph?.invalidate()
     }
 
     private fun consolePanel(): View {
@@ -349,8 +407,13 @@ class MainActivity : Activity() {
             psuCommandPending = false
             updatePsuMenu()
         }
-        val temp = Regex("(?:T:|T0:)([0-9]+(?:\\.[0-9]+)?)").find(line)?.groupValues?.get(1)?.toFloatOrNull()
-        if (temp != null) { tempHistory.add(temp); if (tempHistory.size > 80) tempHistory.removeAt(0); if (activePanel == Panel.TEMP) showPanel(activePanel) }
+        val nozzle = Regex("(?i)\\bT(?:0)?\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)(?:\\s*/\\s*([0-9]+(?:\\.[0-9]+)?))?").find(line)
+        val bed = Regex("(?i)\\bB\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)(?:\\s*/\\s*([0-9]+(?:\\.[0-9]+)?))?").find(line)
+        nozzle?.groupValues?.get(1)?.toFloatOrNull()?.let { tempHistory.add(it); if (tempHistory.size > 80) tempHistory.removeAt(0) }
+        nozzle?.groupValues?.getOrNull(2)?.takeIf { it.isNotEmpty() }?.toFloatOrNull()?.let { nozzleTarget = it }
+        bed?.groupValues?.get(1)?.toFloatOrNull()?.let { bedTempHistory.add(it); if (bedTempHistory.size > 80) bedTempHistory.removeAt(0) }
+        bed?.groupValues?.getOrNull(2)?.takeIf { it.isNotEmpty() }?.toFloatOrNull()?.let { bedTarget = it }
+        if (nozzle != null || bed != null) refreshTemperatureDisplay()
         val z = Regex("Z:([+-]?[0-9]+(?:\\.[0-9]+)?)").find(line)?.groupValues?.get(1)?.toFloatOrNull()
         if (z != null) { zPosition = z; zHistory.add(z); if (zHistory.size > 80) zHistory.removeAt(0); zSlider.invalidate(); if (activePanel == Panel.ZGRAPH) showPanel(activePanel) }
     }
@@ -428,8 +491,6 @@ class MainActivity : Activity() {
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    // ACTION_UP must be handled separately from DOWN/MOVE; otherwise tap moves
-                    // update the target visually but never send the move command.
                     val p = printer
                     val ratio = (p?.bedX ?: 220f) / (p?.bedY ?: 220f)
                     var rw = width * .9f
@@ -472,5 +533,72 @@ class MainActivity : Activity() {
     private inner class HistoryGraph(ctx: android.content.Context, private val title:String, private val values:List<Float>, private val color:Int) : View(ctx) {
         private val p=Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c:Canvas){super.onDraw(c);p.color=Color.WHITE;c.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),dp(14).toFloat(),dp(14).toFloat(),p);p.color=0xff263238.toInt();p.textSize=dp(15).toFloat();c.drawText(title,dp(14).toFloat(),dp(26).toFloat(),p);val l=dp(36).toFloat();val r=width-dp(12).toFloat();val t=dp(44).toFloat();val b=height-dp(26).toFloat();p.color=0xffdfe5e8.toInt();p.strokeWidth=1f;for(i in 0..3)c.drawLine(l,t+(b-t)*i/3,r,t+(b-t)*i/3,p);if(values.isEmpty()){p.color=0xff77818a.toInt();p.textSize=dp(13).toFloat();c.drawText("Waiting for printer data…",l+dp(8), (t+b)/2,p);return};val lo=values.minOrNull() ?: 0f;val hi=values.maxOrNull() ?: 1f;val span=max(.1f,hi-lo);val path=Path();values.forEachIndexed{i,v->val x=l+(r-l)*i/max(1,values.size-1);val y=b-(v-lo)/span*(b-t);if(i==0)path.moveTo(x,y)else path.lineTo(x,y)};p.color=color;p.style=Paint.Style.STROKE;p.strokeWidth=dp(3).toFloat();c.drawPath(path,p);p.style=Paint.Style.FILL;p.textSize=dp(12).toFloat();c.drawText("${fmt(hi)}",dp(4).toFloat(),t+dp(4),p);c.drawText("${fmt(lo)}",dp(4).toFloat(),b,p)}
+    }
+
+    private inner class TemperatureGraph(ctx: android.content.Context) : View(ctx) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(c: Canvas) {
+            super.onDraw(c)
+            val left = dp(38).toFloat()
+            val right = width - dp(12).toFloat()
+            val top = dp(16).toFloat()
+            val bottom = height - dp(28).toFloat()
+            if (right <= left || bottom <= top) return
+            paint.color = 0xffdfe5e8.toInt()
+            paint.strokeWidth = dp(1).toFloat()
+            for (i in 0..3) {
+                val y = top + (bottom - top) * i / 3
+                c.drawLine(left, y, right, y, paint)
+            }
+            val allValues = tempHistory + bedTempHistory + listOfNotNull(nozzleTarget, bedTarget)
+            if (allValues.isEmpty()) {
+                paint.color = 0xff77818a.toInt()
+                paint.textSize = dp(13).toFloat()
+                c.drawText("Waiting for printer data…", left + dp(8), (top + bottom) / 2, paint)
+                return
+            }
+            val low = min(0f, allValues.minOrNull() ?: 0f)
+            val high = max(50f, allValues.maxOrNull() ?: 50f)
+            val span = max(1f, high - low)
+            fun yFor(value: Float) = bottom - (value - low) / span * (bottom - top)
+            fun drawTarget(value: Float?, color: Int) {
+                if (value == null) return
+                val y = yFor(value)
+                paint.color = color
+                paint.alpha = 150
+                paint.strokeWidth = dp(1).toFloat()
+                c.drawLine(left, y, right, y, paint)
+                paint.alpha = 255
+            }
+            drawTarget(nozzleTarget, nozzleColor)
+            drawTarget(bedTarget, bedColor)
+            fun drawSeries(values: List<Float>, color: Int) {
+                if (values.isEmpty()) return
+                val path = Path()
+                values.forEachIndexed { index, value ->
+                    val x = left + (right - left) * index / max(1, values.size - 1)
+                    val y = yFor(value)
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                paint.color = color
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = dp(3).toFloat()
+                c.drawPath(path, paint)
+                paint.style = Paint.Style.FILL
+            }
+            drawSeries(tempHistory, nozzleColor)
+            drawSeries(bedTempHistory, bedColor)
+            paint.textSize = dp(11).toFloat()
+            paint.color = 0xff58636b.toInt()
+            c.drawText("${fmt(high)}°", dp(2).toFloat(), top + dp(4), paint)
+            c.drawText("${fmt(low)}°", dp(2).toFloat(), bottom, paint)
+            paint.color = nozzleColor
+            c.drawCircle(left + dp(6), height - dp(10).toFloat(), dp(4).toFloat(), paint)
+            c.drawText("Nozzle", left + dp(14), height - dp(6).toFloat(), paint)
+            paint.color = bedColor
+            val bedLegendX = left + dp(82)
+            c.drawCircle(bedLegendX, height - dp(10).toFloat(), dp(4).toFloat(), paint)
+            c.drawText("Bed", bedLegendX + dp(8), height - dp(6).toFloat(), paint)
+        }
     }
 }
