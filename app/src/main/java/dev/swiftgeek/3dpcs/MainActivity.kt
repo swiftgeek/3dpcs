@@ -77,16 +77,15 @@ class MainActivity : Activity() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); setBackgroundColor(0xfff4f6f8.toInt()) }
 
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; background = rounded(Color.WHITE, 18); setPadding(dp(8), dp(8), dp(8), dp(8)) }
-
         val dpadColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         status = text(if (connected) "Connected" else "Disconnected", 14, 0xff45515c.toInt()).apply { setTypeface(null, android.graphics.Typeface.BOLD); gravity = Gravity.START or Gravity.CENTER_VERTICAL }
         val dpadHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val menu = button("☰", accent) { showMainMenu(it) }
         dpadHeader.addView(menu, LinearLayout.LayoutParams(dp(48), dp(42)))
         dpadHeader.addView(status, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(4) })
-        dpadColumn.addView(dpadHeader)
-        dpadColumn.addView(makeDpad(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(172)))
-        top.addView(dpadColumn, LinearLayout.LayoutParams(0, dp(172), 2.2f))
+        dpadColumn.addView(dpadHeader, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+        dpadColumn.addView(makeDpad(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(168)))
+        top.addView(dpadColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2.2f))
 
         val zBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0) }
         val up = button("+", accent) { jog("Z", step) }
@@ -96,7 +95,7 @@ class MainActivity : Activity() {
         val down = button("−", accent) { jog("Z", -step) }
         zBox.addView(down, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
         top.addView(zBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.25f))
-        root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(188), 4f))
+        root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(226)))
 
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6)) }
         controls.addView(text("Step", 14, Color.DKGRAY))
