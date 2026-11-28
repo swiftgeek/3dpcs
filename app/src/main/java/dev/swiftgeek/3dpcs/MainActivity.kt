@@ -46,6 +46,10 @@ class MainActivity : Activity() {
     private var zPosition = 0f
     private var xPosition = 0f
     private var yPosition = 0f
+    private var psuOn: Boolean? = null
+    private var psuCommandPending = false
+    private var psuSwitch: Switch? = null
+    private var psuStateLabel: TextView? = null
     private val consoleLines = mutableListOf<String>()
     private val tempHistory = mutableListOf<Float>()
     private val zHistory = mutableListOf<Float>()
@@ -61,7 +65,7 @@ class MainActivity : Activity() {
     private val colorNames = arrayOf("Red","Pink","Purple","Deep purple","Indigo","Blue","Light blue","Cyan","Teal","Green","Light green","Lime","Yellow","Amber","Orange","Deep orange")
     private val poller = object : Runnable {
         override fun run() {
-            if (connected) { sendGcode("M105", false); sendGcode("M114", false); main.postDelayed(this, (prefs.getInt("rate", 5).coerceIn(1, 120) * 1000L)) }
+            if (connected) { sendGcode("M105", false); sendGcode("M114", false); requestPsuState(); main.postDelayed(this, (prefs.getInt("rate", 5).coerceIn(1, 120) * 1000L)) }
         }
     }
 
@@ -176,10 +180,50 @@ class MainActivity : Activity() {
         content.addView(choices)
         val separator = View(this).apply { setBackgroundColor(0xffdce1e5.toInt()) }
         content.addView(separator, LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(0, dp(8), 0, dp(8)) })
+        val psuRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), 0, dp(4)) }
+        psuStateLabel = text("Power supply: ${psuStateText()}", 16, 0xff263238.toInt()).apply { gravity = Gravity.CENTER_VERTICAL }
+        psuRow.addView(psuStateLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        psuSwitch = Switch(this).apply {
+            isChecked = psuOn == true
+            isEnabled = connected && psuOn != null && !psuCommandPending
+            setOnCheckedChangeListener { _, turnOn ->
+                if (!connected || psuCommandPending) {
+                    isChecked = psuOn == true
+                } else {
+                    psuCommandPending = true
+                    updatePsuMenu()
+                    sendGcode(if (turnOn) "M80" else "M81", false)
+                    main.postDelayed({ if (psuCommandPending && connected) requestPsuState() }, 500)
+                    main.postDelayed({
+                        if (psuCommandPending) {
+                            psuCommandPending = false
+                            updatePsuMenu()
+                        }
+                    }, 5000)
+                }
+            }
+        }
+        psuRow.addView(psuSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(psuRow, LinearLayout.LayoutParams(-1, dp(48)))
+        if (connected && psuOn == null) requestPsuState()
         addMenuAction(content, if (connected) "Disconnect" else "Connect") { if (connected) disconnect() else connect() }
         addMenuAction(content, "Settings") { showSettings() }
         menuDialog = AlertDialog.Builder(this).setTitle("Menu").setView(content).setNegativeButton("Close", null).create()
         menuDialog?.show()
+    }
+
+    private fun psuStateText(): String = when (psuOn) { true -> "On"; false -> "Off"; null -> "Unknown" }
+
+    private fun updatePsuMenu() {
+        psuStateLabel?.text = "Power supply: ${if (psuCommandPending) "Updating…" else psuStateText()}"
+        psuSwitch?.apply {
+            isEnabled = connected && psuOn != null && !psuCommandPending
+            if (!psuCommandPending && isChecked != (psuOn == true)) isChecked = psuOn == true
+        }
+    }
+
+    private fun requestPsuState() {
+        if (connected) sendGcode("M80 S", false)
     }
 
     private fun addMenuAction(parent: LinearLayout, label: String, action: () -> Unit) {
@@ -274,7 +318,7 @@ class MainActivity : Activity() {
                 val s = Socket(); s.connect(InetSocketAddress(p.host,p.port),5000); s.soTimeout = 1000
                 socket = s
                 synchronized(this) { writer = BufferedWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8)); connected = true }
-                main.post { refreshStatus(); appendConsole("Connected to ${p.host}:${p.port}"); main.removeCallbacks(poller); main.postDelayed(poller,1000); if (prefs.getBoolean("awake",true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+                main.post { refreshStatus(); appendConsole("Connected to ${p.host}:${p.port}"); main.removeCallbacks(poller); main.postDelayed(poller,1000); requestPsuState(); if (prefs.getBoolean("awake",true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
                 val reader = BufferedReader(InputStreamReader(s.getInputStream(),Charsets.UTF_8))
                 while (connected && !s.isClosed) {
                     try { val line = reader.readLine() ?: break; main.post { parseReply(line) } } catch (_: java.net.SocketTimeoutException) { }
@@ -285,7 +329,7 @@ class MainActivity : Activity() {
     }
 
     private fun disconnect() {
-        connected = false; main.removeCallbacks(poller)
+        connected = false; psuOn = null; psuCommandPending = false; updatePsuMenu(); main.removeCallbacks(poller)
         try { socket?.close() } catch (_: Exception) { }
         socket = null; synchronized(this) { writer = null }; window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); refreshStatus(); appendConsole("Disconnected")
     }
@@ -299,6 +343,12 @@ class MainActivity : Activity() {
 
     private fun parseReply(line: String) {
         appendConsole(line)
+        val psuState = Regex("(?i)(?:power\\s+supply(?:\\s+state)?|psu)\\s*(?:is|:|=)\\s*(on|off)\\b").find(line)?.groupValues?.get(1)
+        if (psuState != null) {
+            psuOn = psuState.equals("on", ignoreCase = true)
+            psuCommandPending = false
+            updatePsuMenu()
+        }
         val temp = Regex("(?:T:|T0:)([0-9]+(?:\\.[0-9]+)?)").find(line)?.groupValues?.get(1)?.toFloatOrNull()
         if (temp != null) { tempHistory.add(temp); if (tempHistory.size > 80) tempHistory.removeAt(0); if (activePanel == Panel.TEMP) showPanel(activePanel) }
         val z = Regex("Z:([+-]?[0-9]+(?:\\.[0-9]+)?)").find(line)?.groupValues?.get(1)?.toFloatOrNull()
