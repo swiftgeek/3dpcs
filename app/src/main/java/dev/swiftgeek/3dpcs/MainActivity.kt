@@ -32,7 +32,9 @@ private enum class Panel(val label: String) { CONSOLE("Console"), VIDEO("Video")
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("pcs", MODE_PRIVATE) }
+    // Keep writes serialized, but do not let the blocking socket reader occupy this executor.
     private val io = Executors.newSingleThreadExecutor()
+    private val connectionIo = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var socket: Socket? = null
     private var writer: BufferedWriter? = null
@@ -75,7 +77,6 @@ class MainActivity : Activity() {
 
     private fun buildMain() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); setBackgroundColor(0xfff4f6f8.toInt()) }
-
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP; background = rounded(Color.WHITE, 18); setPadding(dp(8), dp(8), dp(8), dp(8)) }
         val dpadColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP }
         status = text(if (connected) "Connected" else "Disconnected", 14, 0xff45515c.toInt()).apply { setTypeface(null, android.graphics.Typeface.BOLD); gravity = Gravity.START or Gravity.CENTER_VERTICAL }
@@ -86,7 +87,6 @@ class MainActivity : Activity() {
         dpadColumn.addView(dpadHeader, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
         dpadColumn.addView(makeDpad(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         top.addView(dpadColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.2f))
-
         val zBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0) }
         val up = button("+", accent) { jog("Z", step) }
         zBox.addView(up, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
@@ -96,7 +96,6 @@ class MainActivity : Activity() {
         zBox.addView(down, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
         top.addView(zBox, LinearLayout.LayoutParams(0, dp(210), 1.25f))
         root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(226)))
-
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6)) }
         controls.addView(text("Step", 14, Color.DKGRAY))
         val spinner = Spinner(this)
@@ -120,12 +119,7 @@ class MainActivity : Activity() {
     }
 
     private fun makeDpad(): View {
-        val grid = android.widget.GridLayout(this).apply {
-            rowCount = 3
-            columnCount = 3
-            useDefaultMargins = false
-            alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS
-        }
+        val grid = android.widget.GridLayout(this).apply { rowCount = 3; columnCount = 3; useDefaultMargins = false; alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS }
         val up = button("▲", accent) { jog("Y", step) }
         val left = button("◀", accent) { jog("X", -step) }
         val center = text("XY", 12, 0xff77818a.toInt()).apply { gravity = Gravity.CENTER }
@@ -134,11 +128,7 @@ class MainActivity : Activity() {
         for (pair in listOf(0 to 0, 0 to 1, 0 to 2, 1 to 0, 1 to 1, 1 to 2, 2 to 0, 2 to 1, 2 to 2)) {
             val (r,c) = pair
             val v = when (r to c) { 0 to 1 -> up; 1 to 0 -> left; 1 to 1 -> center; 1 to 2 -> right; 2 to 1 -> down; else -> View(this) }
-            val lp = android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(r), android.widget.GridLayout.spec(c)).apply {
-                width = dp(52)
-                height = dp(52)
-                setMargins(dp(2), dp(2), dp(2), dp(2))
-            }
+            val lp = android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(r), android.widget.GridLayout.spec(c)).apply { width = dp(52); height = dp(52); setMargins(dp(2), dp(2), dp(2), dp(2)) }
             grid.addView(v, lp)
         }
         return grid
@@ -170,7 +160,6 @@ class MainActivity : Activity() {
     }
 
     private fun submitCommand() { val line = commandInput.text.toString().trim(); if (line.isNotEmpty()) { sendGcode(line); commandInput.setText("") } }
-
     private var menuDialog: AlertDialog? = null
 
     private fun showMainMenu(anchor: View) {
@@ -179,17 +168,8 @@ class MainActivity : Activity() {
         val choices = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         loadPanelOrder().forEach { panel ->
             val radio = RadioButton(this).apply {
-                id = View.generateViewId()
-                text = panel.label
-                isChecked = activePanel == panel
-                setPadding(0, dp(2), 0, dp(2))
-                setOnClickListener {
-                    activePanel = panel
-                    prefs.edit().putString("activePanel", panel.name).apply()
-                    showPanel(panel)
-                    refreshStatus()
-                    menuDialog?.dismiss()
-                }
+                id = View.generateViewId(); text = panel.label; isChecked = activePanel == panel; setPadding(0, dp(2), 0, dp(2))
+                setOnClickListener { activePanel = panel; prefs.edit().putString("activePanel", panel.name).apply(); showPanel(panel); refreshStatus(); menuDialog?.dismiss() }
             }
             choices.addView(radio)
         }
@@ -203,14 +183,7 @@ class MainActivity : Activity() {
     }
 
     private fun addMenuAction(parent: LinearLayout, label: String, action: () -> Unit) {
-        val item = TextView(this).apply {
-            text = label
-            textSize = 16f
-            setTextColor(0xff263238.toInt())
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(12), dp(4), dp(12))
-            setOnClickListener { menuDialog?.dismiss(); action() }
-        }
+        val item = TextView(this).apply { text = label; textSize = 16f; setTextColor(0xff263238.toInt()); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(12)); setOnClickListener { menuDialog?.dismiss(); action() } }
         parent.addView(item, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
@@ -244,16 +217,9 @@ class MainActivity : Activity() {
         val names = printers.map { "${it.name}  ·  ${it.host}:${it.port}" }.toMutableList()
         names.add("＋  Add printer")
         val dialog = AlertDialog.Builder(this).setTitle("Printers").setItems(names.toTypedArray()) { _, which ->
-            if (which == printers.size) editPrinter(null) else {
-                selectedPrinter = which; prefs.edit().putInt("selected", which).apply(); refreshStatus()
-            }
+            if (which == printers.size) editPrinter(null) else { selectedPrinter = which; prefs.edit().putInt("selected", which).apply(); refreshStatus() }
         }.create()
-        dialog.setOnShowListener {
-            val list = dialog.listView
-            list.setOnItemLongClickListener { _, _, position, _ ->
-                if (position < printers.size) { dialog.dismiss(); printerActions(position) }; true
-            }
-        }
+        dialog.setOnShowListener { dialog.listView.setOnItemLongClickListener { _, _, position, _ -> if (position < printers.size) { dialog.dismiss(); printerActions(position) }; true } }
         dialog.show()
     }
 
@@ -303,10 +269,11 @@ class MainActivity : Activity() {
         val p = printers.getOrNull(selectedPrinter)
         if (p == null) { showPrinterPicker(); return }
         status.text = "Connecting to ${p.name}…"
-        io.execute {
+        connectionIo.execute {
             try {
                 val s = Socket(); s.connect(InetSocketAddress(p.host,p.port),5000); s.soTimeout = 1000
-                socket = s; writer = BufferedWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8)); connected = true
+                socket = s
+                synchronized(this) { writer = BufferedWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8)); connected = true }
                 main.post { refreshStatus(); appendConsole("Connected to ${p.host}:${p.port}"); main.removeCallbacks(poller); main.postDelayed(poller,1000); if (prefs.getBoolean("awake",true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
                 val reader = BufferedReader(InputStreamReader(s.getInputStream(),Charsets.UTF_8))
                 while (connected && !s.isClosed) {
@@ -320,14 +287,14 @@ class MainActivity : Activity() {
     private fun disconnect() {
         connected = false; main.removeCallbacks(poller)
         try { socket?.close() } catch (_: Exception) { }
-        socket = null; writer = null; window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); refreshStatus(); appendConsole("Disconnected")
+        socket = null; synchronized(this) { writer = null }; window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); refreshStatus(); appendConsole("Disconnected")
     }
 
     private fun sendGcode(command: String, echo: Boolean = true) {
         val lines = command.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         if (echo) lines.forEach { appendConsole("> $it") }
         if (!connected) { if (echo) appendConsole("Not connected"); return }
-        io.execute { try { synchronized(this) { lines.forEach { writer?.apply { write(it); write("\n"); flush() } } } } catch (e: Exception) { main.post { appendConsole("Send failed: ${e.message}"); disconnect() } } }
+        io.execute { try { synchronized(this) { lines.forEach { line -> writer?.apply { write(line); write("\n"); flush() } } } } catch (e: Exception) { main.post { appendConsole("Send failed: ${e.message}"); disconnect() } } }
     }
 
     private fun parseReply(line: String) {
@@ -372,7 +339,7 @@ class MainActivity : Activity() {
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius=dp(radius).toFloat() }
     private fun button(label: String, color: Int, action: (View) -> Unit): Button = Button(this).apply { text=label; textSize=14f; isAllCaps=false; setTextColor(Color.WHITE); background=rounded(color,12); setOnClickListener(action) }
 
-    override fun onDestroy() { disconnect(); io.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { disconnect(); io.shutdownNow(); connectionIo.shutdownNow(); super.onDestroy() }
 
     private inner class XYPad(ctx: android.content.Context) : View(ctx) {
         private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
