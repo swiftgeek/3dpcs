@@ -23,6 +23,9 @@ $(APK): $(SOURCE) $(COMPAT_SOURCE) $(MANIFEST) $(shell find $(RESOURCES) -type f
 	@if ! command -v kotlinc >/dev/null; then echo 'Install a standalone Kotlin compiler and put kotlinc on PATH.' >&2; exit 1; fi
 	@if [ -z "$(PLATFORM)" ] || [ -z "$(TOOLS)" ]; then echo 'Android platform and build-tools are required in the local SDK.' >&2; exit 1; fi
 	kotlinc $(SOURCE) $(COMPAT_SOURCE) -jvm-target 1.8 -classpath $(ANDROID_JAR) -include-runtime -d $(BUILD)/app.jar
+	# The app does not use kotlin-reflect; strip it to avoid D8 trying to desugar
+	# its ClassValue-based implementation on the API 23 minimum target.
+	zip -dq $(BUILD)/app.jar 'kotlin/reflect/*'
 	$(AAPT2) compile --dir $(RESOURCES) -o $(BUILD)/resources.zip
 	$(AAPT2) link -o $(BUILD)/base.apk -I $(ANDROID_JAR) --manifest $(MANIFEST) --min-sdk-version 23 --target-sdk-version 28 $(BUILD)/resources.zip
 	$(D8) --lib $(ANDROID_JAR) --min-api 23 --output $(BUILD)/dex $(BUILD)/app.jar
