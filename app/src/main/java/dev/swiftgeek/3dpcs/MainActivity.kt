@@ -203,7 +203,11 @@ class MainActivity : Activity() {
     }
 
     private fun refreshTemperatureDisplay() {
-        temperatureTargetsLabel?.text = "Nozzle ${nozzleTarget?.let { fmt(it) } ?: "—"}°C  ·  Bed ${bedTarget?.let { fmt(it) } ?: "—"}°C"
+        val nozzleCurrent = tempHistory.lastOrNull()?.let { fmt(it) } ?: "—"
+        val bedCurrent = bedTempHistory.lastOrNull()?.let { fmt(it) } ?: "—"
+        val nozzleSetpoint = nozzleTarget?.let { fmt(it) } ?: "—"
+        val bedSetpoint = bedTarget?.let { fmt(it) } ?: "—"
+        temperatureTargetsLabel?.text = "Nozzle $nozzleCurrent / $nozzleSetpoint°C  ·  Bed $bedCurrent / $bedSetpoint°C"
         temperatureGraph?.invalidate()
     }
 
