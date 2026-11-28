@@ -343,9 +343,9 @@ class MainActivity : Activity() {
 
     private fun parseReply(line: String) {
         appendConsole(line)
-        val psuState = Regex("(?i)(?:power\\s+supply(?:\\s+state)?|psu)\\s*(?:is|:|=)\\s*(on|off)\\b").find(line)?.groupValues?.get(1)
+        val psuState = Regex("(?i)\\bPS\\s*:\\s*([01])\\b").find(line)?.groupValues?.get(1)?.toIntOrNull()
         if (psuState != null) {
-            psuOn = psuState.equals("on", ignoreCase = true)
+            psuOn = psuState == 1
             psuCommandPending = false
             updatePsuMenu()
         }
