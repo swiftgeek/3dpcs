@@ -10,7 +10,7 @@ Install the Android SDK and a standalone Kotlin command-line compiler yourself. 
 make
 ```
 
-The unsigned APK is written to `build/3dpcs-unsigned.apk`. Install it with `adb install -r build/3dpcs-unsigned.apk`. The Kotlin standard library is dexed separately and reused on subsequent builds; `make clean` removes that cache. If `kotlinc` is a wrapper outside its Kotlin installation, set `KOTLIN_STDLIB` to the path of that installation's `lib/kotlin-stdlib.jar`.
+The unsigned APK is written to `build/3dpcs-unsigned.apk`. Install it with `adb install -r build/3dpcs-unsigned.apk`. R8 shrinks and optimizes the app and Kotlin runtime together. The Kotlin runtime path is resolved once and cached in `build/kotlin-stdlib.path`; override it with `KOTLIN_STDLIB=/path/to/kotlin-stdlib.jar` if needed. `make clean` removes generated build files.
 
 ## Notes
 
