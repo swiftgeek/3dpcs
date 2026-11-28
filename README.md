@@ -4,10 +4,10 @@ A small, native Android application written in Kotlin. It has no Gradle project 
 
 ## Build (no dependency downloads)
 
-Install the Android SDK and a standalone Kotlin command-line compiler yourself. Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) and ensure `kotlinc` is on `PATH`. The script selects the newest installed Android platform and build-tools version and packages the Kotlin runtime from the local compiler installation; it does not download tools or dependencies.
+Install the Android SDK and a standalone Kotlin command-line compiler yourself. Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) and ensure `kotlinc` is on `PATH`. The Makefile selects the newest installed Android platform and build-tools version and packages the Kotlin runtime from the local compiler installation; it does not download tools or dependencies.
 
 ```sh
-./build.sh
+make
 ```
 
 The unsigned APK is written to `build/3dpcs-unsigned.apk`. Install it with `adb install -r build/3dpcs-unsigned.apk`. The local Kotlin compiler distribution's runtime is packaged in the APK so the app can run without a separate Kotlin runtime dependency.
