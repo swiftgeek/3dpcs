@@ -9,23 +9,45 @@ TOOLS := $(shell find "$(SDK)/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/de
 ANDROID_JAR := $(PLATFORM)/android.jar
 AAPT2 := $(TOOLS)/aapt2
 D8 := $(TOOLS)/d8
+KOTLINC := $(shell command -v kotlinc 2>/dev/null)
+# Override KOTLIN_STDLIB if kotlinc is a wrapper that is not located under its Kotlin installation.
+KOTLIN_STDLIB ?= $(shell p='$(KOTLINC)'; if [ -n "$$p" ]; then p=$$(readlink -f "$$p" 2>/dev/null || printf '%s' "$$p"); root=$$(cd "$$(dirname "$$(dirname "$$p")")" 2>/dev/null && pwd); printf '%s/lib/kotlin-stdlib.jar' "$$root"; fi)
 APK := $(BUILD)/3dpcs-unsigned.apk
+RESOURCE_FILES := $(shell find $(RESOURCES) -type f 2>/dev/null)
 
 .PHONY: all clean
 
 all: $(APK)
 
 $(BUILD):
-	mkdir -p $(BUILD)/dex $(BUILD)/apk
+	mkdir -p $(BUILD)
 
-$(APK): $(SOURCE) $(COMPAT_SOURCE) $(MANIFEST) $(shell find $(RESOURCES) -type f) | $(BUILD)
+# Compile app classes separately; the cached stdlib dex is merged during D8's app dexing step.
+$(BUILD)/app.jar: $(SOURCE) $(COMPAT_SOURCE) $(ANDROID_JAR) | $(BUILD)
 	@if [ -z "$(SDK)" ]; then echo 'Set ANDROID_HOME or ANDROID_SDK_ROOT to your Android SDK.' >&2; exit 1; fi
-	@if ! command -v kotlinc >/dev/null; then echo 'Install a standalone Kotlin compiler and put kotlinc on PATH.' >&2; exit 1; fi
-	@if [ -z "$(PLATFORM)" ] || [ -z "$(TOOLS)" ]; then echo 'Android platform and build-tools are required in the local SDK.' >&2; exit 1; fi
-	kotlinc $(SOURCE) $(COMPAT_SOURCE) -jvm-target 1.8 -classpath $(ANDROID_JAR) -include-runtime -d $(BUILD)/app.jar
-	$(AAPT2) compile --dir $(RESOURCES) -o $(BUILD)/resources.zip
-	$(AAPT2) link -o $(BUILD)/base.apk -I $(ANDROID_JAR) --manifest $(MANIFEST) --min-sdk-version 23 --target-sdk-version 28 $(BUILD)/resources.zip
-	$(D8) --lib $(ANDROID_JAR) --min-api 23 --output $(BUILD)/dex $(BUILD)/app.jar
+	@if [ -z "$(KOTLINC)" ]; then echo 'Install a standalone Kotlin compiler and put kotlinc on PATH.' >&2; exit 1; fi
+	$(KOTLINC) $(SOURCE) $(COMPAT_SOURCE) -jvm-target 1.8 -classpath $(ANDROID_JAR) -d $@
+
+$(BUILD)/kotlin-stdlib-dex/classes.dex: $(KOTLIN_STDLIB) $(ANDROID_JAR) $(D8) | $(BUILD)
+	@if [ ! -f "$(KOTLIN_STDLIB)" ]; then echo 'Could not find kotlin-stdlib.jar; set KOTLIN_STDLIB to its path.' >&2; exit 1; fi
+	@if [ -z "$(TOOLS)" ]; then echo 'Android build-tools are required in the local SDK.' >&2; exit 1; fi
+	rm -rf $(BUILD)/kotlin-stdlib-dex
+	mkdir -p $(BUILD)/kotlin-stdlib-dex
+	$(D8) --lib $(ANDROID_JAR) --min-api 23 --output $(BUILD)/kotlin-stdlib-dex $(KOTLIN_STDLIB)
+
+$(BUILD)/dex/classes.dex: $(BUILD)/app.jar $(BUILD)/kotlin-stdlib-dex/classes.dex $(ANDROID_JAR) $(D8)
+	rm -rf $(BUILD)/dex
+	mkdir -p $(BUILD)/dex
+	$(D8) --lib $(ANDROID_JAR) --min-api 23 --output $(BUILD)/dex $(BUILD)/app.jar $(BUILD)/kotlin-stdlib-dex/classes.dex
+
+$(BUILD)/resources.zip: $(RESOURCE_FILES) | $(BUILD)
+	@if [ -z "$(TOOLS)" ]; then echo 'Android build-tools are required in the local SDK.' >&2; exit 1; fi
+	$(AAPT2) compile --dir $(RESOURCES) -o $@
+
+$(BUILD)/base.apk: $(MANIFEST) $(BUILD)/resources.zip $(ANDROID_JAR) $(AAPT2)
+	$(AAPT2) link -o $@ -I $(ANDROID_JAR) --manifest $(MANIFEST) --min-sdk-version 23 --target-sdk-version 28 $(BUILD)/resources.zip
+
+$(APK): $(BUILD)/base.apk $(BUILD)/dex/classes.dex
 	rm -rf $(BUILD)/apk
 	mkdir -p $(BUILD)/apk
 	cd $(BUILD)/apk && unzip -q ../base.apk
