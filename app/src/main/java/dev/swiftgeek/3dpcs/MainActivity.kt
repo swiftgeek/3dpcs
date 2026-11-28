@@ -354,7 +354,53 @@ class MainActivity : Activity() {
             paint.color=accent; c.drawCircle(l+(xPosition/(p?.bedX ?: 220f)).coerceIn(0f,1f)*rw,t+rh-(yPosition/(p?.bedY ?: 220f)).coerceIn(0f,1f)*rh,dp(8).toFloat(),paint)
             paint.color=0xff4c5961.toInt(); paint.textSize=dp(12).toFloat(); c.drawText("Touch bed to move X/Y",l,t+rh+dp(22),paint)
         }
-        override fun onTouchEvent(e: MotionEvent): Boolean { if(e.action==MotionEvent.ACTION_DOWN || e.action==MotionEvent.ACTION_MOVE){ val p=printer; val ratio=(p?.bedX ?: 220f)/(p?.bedY ?: 220f); var rw=width*.9f; var rh=rw/ratio; if(rh>height*.88f){rh=height*.88f;rw=rh*ratio}; val l=(width-rw)/2;val t=(height-rh)/2; val xx=((e.x-l)/rw).coerceIn(0f,1f); val yy=(1f-(e.y-t)/rh).coerceIn(0f,1f); val nx=xx*(p?.bedX ?: 220f);val ny=yy*(p?.bedY ?: 220f); if(e.action==MotionEvent.ACTION_UP){ xPosition=nx;yPosition=ny;sendGcode("G90\nG1 X${fmt(nx)} Y${fmt(ny)} F3000") }; invalidate(); return true };return true }
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    val p = printer
+                    val ratio = (p?.bedX ?: 220f) / (p?.bedY ?: 220f)
+                    var rw = width * .9f
+                    var rh = rw / ratio
+                    if (rh > height * .88f) { rh = height * .88f; rw = rh * ratio }
+                    val l = (width - rw) / 2
+                    val t = (height - rh) / 2
+                    val xx = ((e.x - l) / rw).coerceIn(0f, 1f)
+                    val yy = (1f - (e.y - t) / rh).coerceIn(0f, 1f)
+                    val nx = xx * (p?.bedX ?: 220f)
+                    val ny = yy * (p?.bedY ?: 220f)
+                    xPosition = nx
+                    yPosition = ny
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    invalidate()
+                    if (e.actionMasked == MotionEvent.ACTION_UP) {
+                        sendGcode("G90\nG1 X${fmt(nx)} Y${fmt(ny)} F3000")
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    // ACTION_UP must be handled separately from DOWN/MOVE; otherwise tap moves
+                    // update the target visually but never send the move command.
+                    val p = printer
+                    val ratio = (p?.bedX ?: 220f) / (p?.bedY ?: 220f)
+                    var rw = width * .9f
+                    var rh = rw / ratio
+                    if (rh > height * .88f) { rh = height * .88f; rw = rh * ratio }
+                    val l = (width - rw) / 2
+                    val t = (height - rh) / 2
+                    val xx = ((e.x - l) / rw).coerceIn(0f, 1f)
+                    val yy = (1f - (e.y - t) / rh).coerceIn(0f, 1f)
+                    val nx = xx * (p?.bedX ?: 220f)
+                    val ny = yy * (p?.bedY ?: 220f)
+                    xPosition = nx
+                    yPosition = ny
+                    sendGcode("G90\nG1 X${fmt(nx)} Y${fmt(ny)} F3000")
+                    invalidate()
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> return true
+            }
+            return true
+        }
     }
 
     private inner class ZSlider(ctx: android.content.Context) : View(ctx) {
