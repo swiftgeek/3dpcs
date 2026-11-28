@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -158,15 +159,11 @@ class MainActivity : Activity() {
 
     private fun submitCommand() { val line = commandInput.text.toString().trim(); if (line.isNotEmpty()) { sendGcode(line); commandInput.setText("") } }
 
+    private var menuDialog: AlertDialog? = null
+
     private fun showMainMenu(anchor: View) {
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(8))
-        }
-        content.addView(text("Current view:", 14, 0xff45515c.toInt()).apply {
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setPadding(0, dp(4), 0, dp(4))
-        })
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        content.addView(text("Current view:", 14, 0xff45515c.toInt()).apply { setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, dp(4), 0, dp(4)) })
         val choices = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         loadPanelOrder().forEach { panel ->
             val radio = RadioButton(this).apply {
@@ -187,17 +184,11 @@ class MainActivity : Activity() {
         content.addView(choices)
         val separator = View(this).apply { setBackgroundColor(0xffdce1e5.toInt()) }
         content.addView(separator, LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(0, dp(8), 0, dp(8)) })
-        addMenuAction(content, if (connected) "Disconnect" else "Connect") {
-            if (connected) disconnect() else connect()
-        }
+        addMenuAction(content, if (connected) "Disconnect" else "Connect") { if (connected) disconnect() else connect() }
         addMenuAction(content, "Settings") { showSettings() }
-        addMenuAction(content, "Arrange bottom panels") { arrangePanels() }
-
         menuDialog = AlertDialog.Builder(this).setTitle("Menu").setView(content).setNegativeButton("Close", null).create()
         menuDialog?.show()
     }
-
-    private var menuDialog: AlertDialog? = null
 
     private fun addMenuAction(parent: LinearLayout, label: String, action: () -> Unit) {
         val item = TextView(this).apply {
@@ -206,10 +197,7 @@ class MainActivity : Activity() {
             setTextColor(0xff263238.toInt())
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(12), dp(4), dp(12))
-            setOnClickListener {
-                menuDialog?.dismiss()
-                action()
-            }
+            setOnClickListener { menuDialog?.dismiss(); action() }
         }
         parent.addView(item, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
@@ -220,6 +208,8 @@ class MainActivity : Activity() {
         content.addView(choose, LinearLayout.LayoutParams(-1, dp(52)))
         val colorButton = button("Accent color: ${colorNames[prefs.getInt("accent", 8).coerceIn(0, 15)]}  ●", accent) { chooseColor() }
         content.addView(colorButton, LinearLayout.LayoutParams(-1, dp(50)))
+        val arrangeButton = button("Arrange bottom panels", accent) { arrangePanels() }
+        content.addView(arrangeButton, LinearLayout.LayoutParams(-1, dp(50)))
         val rate = EditText(this).apply { hint = "Control pad auto-update rate (seconds)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(prefs.getInt("rate", 5).toString()) }
         content.addView(rate)
         val awake = CheckBox(this).apply { text = "Keep screen awake while connected"; isChecked = prefs.getBoolean("awake", true) }
@@ -288,8 +278,8 @@ class MainActivity : Activity() {
         val order = loadPanelOrder().toMutableList()
         var selected = 0
         val dialog = AlertDialog.Builder(this).setTitle("Arrange bottom panels").setSingleChoiceItems(order.map { it.label }.toTypedArray(),0) { _, which -> selected = which }.setNegativeButton("Done",null).create()
-        dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "Move up", null as android.os.Message?)
-        dialog.setButton(AlertDialog.BUTTON_POSITIVE, "Move down", null as android.os.Message?)
+        dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "Move up", null as Message?)
+        dialog.setButton(AlertDialog.BUTTON_POSITIVE, "Move down", null as Message?)
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { if (selected > 0) { java.util.Collections.swap(order,selected,selected-1); savePanelOrder(order); dialog.dismiss(); arrangePanels() } }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (selected < order.lastIndex) { java.util.Collections.swap(order,selected,selected+1); savePanelOrder(order); dialog.dismiss(); arrangePanels() } }
