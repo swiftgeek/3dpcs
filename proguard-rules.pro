@@ -1,1 +1,2 @@
 -keep class dev.swiftgeek.pcs.MainActivity { *; }
+-dontwarn org.jetbrains.annotations.**
