@@ -84,13 +84,13 @@ class MainActivity : Activity() {
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; background = rounded(Color.WHITE, 18); setPadding(dp(8), dp(8), dp(8), dp(8)) }
         val dpad = makeDpad()
         top.addView(dpad, LinearLayout.LayoutParams(0, dp(190), 2.2f))
-        val zBox = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0) }
-        val down = button("−", accent) { jog("Z", -step) }
-        zBox.addView(down, LinearLayout.LayoutParams(dp(44), dp(48)))
-        zSlider = ZSlider(this).apply { onCommit = { value -> zPosition = value; sendGcode("G90\nG1 Z${fmt(value)} F600") } }
-        zBox.addView(zSlider, LinearLayout.LayoutParams(0, dp(190), 1f))
+        val zBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0) }
         val up = button("+", accent) { jog("Z", step) }
-        zBox.addView(up, LinearLayout.LayoutParams(dp(44), dp(48)))
+        zBox.addView(up, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
+        zSlider = ZSlider(this).apply { onCommit = { value -> zPosition = value; sendGcode("G90\nG1 Z${fmt(value)} F600") } }
+        zBox.addView(zSlider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val down = button("−", accent) { jog("Z", -step) }
+        zBox.addView(down, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
         top.addView(zBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.25f))
         root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(206), 4f))
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6)) }
