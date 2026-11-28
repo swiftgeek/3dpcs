@@ -8,7 +8,7 @@ PLATFORM := $(shell find "$(SDK)/platforms" -mindepth 1 -maxdepth 1 -type d -nam
 TOOLS := $(shell find "$(SDK)/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -n 1)
 ANDROID_JAR := $(PLATFORM)/android.jar
 AAPT2 := $(TOOLS)/aapt2
-D8 := $(TOOLS)/d8
+R8_JAR := $(TOOLS)/lib/d8.jar
 KOTLINC := $(shell command -v kotlinc 2>/dev/null)
 KOTLIN_STDLIB ?=
 APK := $(BUILD)/3dpcs-unsigned.apk
@@ -21,28 +21,24 @@ all: $(APK)
 $(BUILD):
 	mkdir -p $(BUILD)
 
-# Compile app classes separately; the cached stdlib dex is merged during D8's app dexing step.
 $(BUILD)/app.jar: $(SOURCE) $(COMPAT_SOURCE) $(ANDROID_JAR) | $(BUILD)
 	@if [ -z "$(SDK)" ]; then echo 'Set ANDROID_HOME or ANDROID_SDK_ROOT to your Android SDK.' >&2; exit 1; fi
 	@if [ -z "$(KOTLINC)" ]; then echo 'Install a standalone Kotlin compiler and put kotlinc on PATH.' >&2; exit 1; fi
 	$(KOTLINC) $(SOURCE) $(COMPAT_SOURCE) -jvm-target 1.8 -classpath $(ANDROID_JAR) -d $@
 
-$(BUILD)/kotlin-stdlib-dex/classes.dex: $(ANDROID_JAR) $(D8) | $(BUILD)
-	@if [ -z "$(TOOLS)" ]; then echo 'Android build-tools are required in the local SDK.' >&2; exit 1; fi
-	@stdlib='$(KOTLIN_STDLIB)'; \
-	if [ -z "$$stdlib" ]; then \
-	  if [ -z "$(KOTLINC)" ]; then echo 'Install kotlinc or set KOTLIN_STDLIB to kotlin-stdlib.jar.' >&2; exit 1; fi; \
-	  stdlib=$$($(KOTLINC) -e 'println(java.io.File(Unit::class.java.protectionDomain.codeSource.location.toURI()).path)' 2>/dev/null); \
-	fi; \
-	if [ ! -f "$$stdlib" ]; then echo "Could not locate kotlin-stdlib.jar at '$$stdlib'; set KOTLIN_STDLIB to its path." >&2; exit 1; fi; \
-	rm -rf $(BUILD)/kotlin-stdlib-dex; \
-	mkdir -p $(BUILD)/kotlin-stdlib-dex; \
-	$(D8) --intermediate --lib $(ANDROID_JAR) --min-api 23 --output $(BUILD)/kotlin-stdlib-dex "$$stdlib"
+# Resolve Kotlin's runtime only when the path cache is missing or kotlinc changes.
+$(BUILD)/kotlin-stdlib.path: $(KOTLINC) | $(BUILD)
+	@if [ -n "$(KOTLIN_STDLIB)" ]; then printf '%s\n' '$(KOTLIN_STDLIB)' > $@; \
+	elif [ -n "$(KOTLINC)" ]; then $(KOTLINC) -e 'println(java.io.File(Unit::class.java.protectionDomain.codeSource.location.toURI()).path)' > $@ 2>/dev/null || { rm -f $@; echo 'Could not locate Kotlin runtime with kotlinc -e; set KOTLIN_STDLIB to kotlin-stdlib.jar.' >&2; exit 1; }; \
+	else echo 'Install kotlinc or set KOTLIN_STDLIB to kotlin-stdlib.jar.' >&2; exit 1; fi
+	@test -f "$$(cat $@)" || { echo "Kotlin runtime JAR not found: $$(cat $@). Set KOTLIN_STDLIB to its path." >&2; rm -f $@; exit 1; }
 
-$(BUILD)/dex/classes.dex: $(BUILD)/app.jar $(BUILD)/kotlin-stdlib-dex/classes.dex $(ANDROID_JAR) $(D8)
+# R8 optimizes/shrinks the app and Kotlin runtime together; the manifest Activity is kept by the rules file.
+$(BUILD)/dex/classes.dex: $(BUILD)/app.jar $(BUILD)/kotlin-stdlib.path proguard-rules.pro $(ANDROID_JAR) $(R8_JAR)
+	@if [ ! -f "$(R8_JAR)" ]; then echo 'R8 is missing from Android build-tools (expected $(R8_JAR)).' >&2; exit 1; fi
 	rm -rf $(BUILD)/dex
 	mkdir -p $(BUILD)/dex
-	$(D8) --lib $(ANDROID_JAR) --min-api 23 --output $(BUILD)/dex $(BUILD)/app.jar $(BUILD)/kotlin-stdlib-dex/classes.dex
+	java -cp $(R8_JAR) com.android.tools.r8.R8 --release --lib $(ANDROID_JAR) --min-api 23 --pg-conf proguard-rules.pro --output $(BUILD)/dex $(BUILD)/app.jar "$$(cat $(BUILD)/kotlin-stdlib.path)"
 
 $(BUILD)/resources.zip: $(RESOURCE_FILES) | $(BUILD)
 	@if [ -z "$(TOOLS)" ]; then echo 'Android build-tools are required in the local SDK.' >&2; exit 1; fi
