@@ -50,7 +50,6 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
     private lateinit var panelHost: FrameLayout
-    private lateinit var tabs: LinearLayout
     private lateinit var zSlider: ZSlider
     private lateinit var consoleText: TextView
     private lateinit var commandInput: EditText
@@ -67,6 +66,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         loadPrinters()
         selectedPrinter = prefs.getInt("selected", 0).coerceIn(0, max(0, printers.size - 1))
+        activePanel = panels.firstOrNull { it.name == prefs.getString("activePanel", Panel.CONSOLE.name) } ?: Panel.CONSOLE
         accent = colors[prefs.getInt("accent", 8).coerceIn(0, colors.lastIndex)]
         buildMain()
         if (prefs.getBoolean("awake", true) && connected) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -108,23 +108,20 @@ class MainActivity : Activity() {
         root.addView(controls)
         val divider = View(this).apply { setBackgroundColor(0xffdce1e5.toInt()) }
         root.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
-        tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(4)) }
-        root.addView(tabs, LinearLayout.LayoutParams(-1, dp(48)))
         panelHost = FrameLayout(this)
         root.addView(panelHost, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-        refreshTabs(); showPanel(activePanel); refreshStatus()
+        showPanel(activePanel)
+        refreshStatus()
     }
 
     private fun makeDpad(): View {
         val grid = android.widget.GridLayout(this).apply { rowCount = 3; columnCount = 3; useDefaultMargins = true; alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS }
-        val blanks = View(this)
         val up = button("▲", accent) { jog("Y", step) }
         val left = button("◀", accent) { jog("X", -step) }
         val center = text("XY", 12, 0xff77818a.toInt()).apply { gravity = Gravity.CENTER }
         val right = button("▶", accent) { jog("X", step) }
         val down = button("▼", accent) { jog("Y", -step) }
-        val params = android.widget.GridLayout.LayoutParams().apply { width = 0; height = 0; columnSpec = android.widget.GridLayout.spec(0, 1f); rowSpec = android.widget.GridLayout.spec(0, 1f) }
         for (pair in listOf(0 to 0, 0 to 1, 0 to 2, 1 to 0, 1 to 1, 1 to 2, 2 to 0, 2 to 1, 2 to 2)) {
             val (r,c) = pair
             val v = when (r to c) { 0 to 1 -> up; 1 to 0 -> left; 1 to 1 -> center; 1 to 2 -> right; 2 to 1 -> down; else -> View(this) }
@@ -132,15 +129,6 @@ class MainActivity : Activity() {
             grid.addView(v, lp)
         }
         return grid
-    }
-
-    private fun refreshTabs() {
-        tabs.removeAllViews()
-        val order = loadPanelOrder()
-        order.forEach { p ->
-            val b = TextView(this).apply { text = p.label; gravity = Gravity.CENTER; textSize = 12f; setTextColor(if (activePanel == p) Color.WHITE else 0xff45515c.toInt()); background = rounded(if (activePanel == p) accent else Color.TRANSPARENT, 18); setPadding(dp(8), dp(6), dp(8), dp(6)); setOnClickListener { activePanel = p; refreshTabs(); showPanel(p) } }
-            tabs.addView(b, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2),0,dp(2),0) })
-        }
     }
 
     private fun showPanel(panel: Panel) {
@@ -161,7 +149,7 @@ class MainActivity : Activity() {
         scroll.addView(consoleText)
         box.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        commandInput = EditText(this).apply { hint = "Enter G-code"; singleLine = true; textSize = 14f; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND; setOnEditorActionListener { _, _, _ -> submitCommand(); true } }
+        commandInput = EditText(this).apply { hint = "Enter G-code"; setSingleLine(true); textSize = 14f; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND; setOnEditorActionListener { _, _, _ -> submitCommand(); true } }
         row.addView(commandInput, LinearLayout.LayoutParams(0, dp(48), 1f))
         row.addView(button("Send", accent) { submitCommand() }, LinearLayout.LayoutParams(dp(76), dp(42)))
         box.addView(row)
@@ -171,11 +159,59 @@ class MainActivity : Activity() {
     private fun submitCommand() { val line = commandInput.text.toString().trim(); if (line.isNotEmpty()) { sendGcode(line); commandInput.setText("") } }
 
     private fun showMainMenu(anchor: View) {
-        val popup = PopupMenu(this, anchor)
-        popup.menu.add(if (connected) "Disconnect" else "Connect").setOnMenuItemClickListener { if (connected) disconnect() else connect(); true }
-        popup.menu.add("Settings").setOnMenuItemClickListener { showSettings(); true }
-        popup.menu.add("Arrange bottom panels").setOnMenuItemClickListener { arrangePanels(); true }
-        popup.show()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        content.addView(text("Current view:", 14, 0xff45515c.toInt()).apply {
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(4), 0, dp(4))
+        })
+        val choices = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        loadPanelOrder().forEach { panel ->
+            val radio = RadioButton(this).apply {
+                id = View.generateViewId()
+                text = panel.label
+                isChecked = activePanel == panel
+                setPadding(0, dp(2), 0, dp(2))
+                setOnClickListener {
+                    activePanel = panel
+                    prefs.edit().putString("activePanel", panel.name).apply()
+                    showPanel(panel)
+                    refreshStatus()
+                    menuDialog?.dismiss()
+                }
+            }
+            choices.addView(radio)
+        }
+        content.addView(choices)
+        val separator = View(this).apply { setBackgroundColor(0xffdce1e5.toInt()) }
+        content.addView(separator, LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(0, dp(8), 0, dp(8)) })
+        addMenuAction(content, if (connected) "Disconnect" else "Connect") {
+            if (connected) disconnect() else connect()
+        }
+        addMenuAction(content, "Settings") { showSettings() }
+        addMenuAction(content, "Arrange bottom panels") { arrangePanels() }
+
+        menuDialog = AlertDialog.Builder(this).setTitle("Menu").setView(content).setNegativeButton("Close", null).create()
+        menuDialog?.show()
+    }
+
+    private var menuDialog: AlertDialog? = null
+
+    private fun addMenuAction(parent: LinearLayout, label: String, action: () -> Unit) {
+        val item = TextView(this).apply {
+            text = label
+            textSize = 16f
+            setTextColor(0xff263238.toInt())
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(12), dp(4), dp(12))
+            setOnClickListener {
+                menuDialog?.dismiss()
+                action()
+            }
+        }
+        parent.addView(item, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     private fun showSettings() {
@@ -233,7 +269,7 @@ class MainActivity : Activity() {
     private fun editPrinter(index: Int?) {
         val old = index?.let { printers[it] }
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(4),dp(20),0) }
-        fun field(label: String, value: String, number: Boolean = false): EditText = EditText(this).apply { hint = label; setText(value); if (number) inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL; singleLine = true }
+        fun field(label: String, value: String, number: Boolean = false): EditText = EditText(this).apply { hint = label; setText(value); if (number) inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL; setSingleLine(true) }
         val name = field("Name", old?.name ?: "Printer")
         val host = field("Printer IP address", old?.host ?: "192.168.1.100")
         val port = field("Printer port", old?.port?.toString() ?: "23", true)
@@ -252,8 +288,12 @@ class MainActivity : Activity() {
         val order = loadPanelOrder().toMutableList()
         var selected = 0
         val dialog = AlertDialog.Builder(this).setTitle("Arrange bottom panels").setSingleChoiceItems(order.map { it.label }.toTypedArray(),0) { _, which -> selected = which }.setNegativeButton("Done",null).create()
-        dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "Move up", { _, _ -> if (selected > 0) { java.util.Collections.swap(order,selected,selected-1); selected--; savePanelOrder(order); dialog.dismiss(); arrangePanels() } }, null)
-        dialog.setButton(AlertDialog.BUTTON_POSITIVE, "Move down", { _, _ -> if (selected < order.lastIndex) { java.util.Collections.swap(order,selected,selected+1); selected++; savePanelOrder(order); dialog.dismiss(); arrangePanels() } }, null)
+        dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "Move up", null as android.os.Message?)
+        dialog.setButton(AlertDialog.BUTTON_POSITIVE, "Move down", null as android.os.Message?)
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { if (selected > 0) { java.util.Collections.swap(order,selected,selected-1); savePanelOrder(order); dialog.dismiss(); arrangePanels() } }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (selected < order.lastIndex) { java.util.Collections.swap(order,selected,selected+1); savePanelOrder(order); dialog.dismiss(); arrangePanels() } }
+        }
         dialog.show()
     }
 
@@ -323,7 +363,7 @@ class MainActivity : Activity() {
     }
     private fun savePrinters() { val arr=org.json.JSONArray(); printers.forEach { p -> arr.put(org.json.JSONObject().put("name",p.name).put("host",p.host).put("port",p.port).put("x",p.bedX.toDouble()).put("y",p.bedY.toDouble()).put("z",p.zMax.toDouble())) }; prefs.edit().putString("printers",arr.toString()).apply() }
     private fun loadPanelOrder(): List<Panel> { val saved=prefs.getString("panelOrder","") ?: ""; val parsed=saved.split(',').mapNotNull { n -> panels.firstOrNull { it.name == n } }; return (parsed + panels.filterNot { parsed.contains(it) }) }
-    private fun savePanelOrder(order: List<Panel>) { prefs.edit().putString("panelOrder",order.joinToString(",") { it.name }).apply(); refreshTabs() }
+    private fun savePanelOrder(order: List<Panel>) { prefs.edit().putString("panelOrder",order.joinToString(",") { it.name }).apply() }
     private fun fmt(value: Float) = String.format(java.util.Locale.US,"%.2f",value)
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
     private fun text(value: String, size: Int, color: Int) = TextView(this).apply { text=value; textSize=size.toFloat(); setTextColor(color) }
