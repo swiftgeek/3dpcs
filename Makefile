@@ -11,11 +11,7 @@ AAPT2 := $(TOOLS)/aapt2
 D8 := $(TOOLS)/d8
 KOTLINC := $(shell command -v kotlinc 2>/dev/null)
 # Override KOTLIN_STDLIB if kotlinc cannot report its runtime JAR or is a custom wrapper.
-KOTLIN_STDLIB ?= $(shell if [ -n "$(KOTLINC)" ]; then \
-  location=$$($(KOTLINC) -e 'println(Unit::class.java.protectionDomain.codeSource.location)' 2>/dev/null | tail -n 1); \
-  case "$$location" in file:*) location=$$(printf '%s' "$$location" | sed 's#^file:/*##');; esac; \
-  if [ -f "$$location" ]; then printf '%s\n' "$$location"; fi; \
-fi)
+KOTLIN_STDLIB ?= $(shell if [ -n "$(KOTLINC)" ]; then $(KOTLINC) -e 'println(java.io.File(Unit::class.java.protectionDomain.codeSource.location.toURI()).path)' 2>/dev/null; fi)
 APK := $(BUILD)/3dpcs-unsigned.apk
 RESOURCE_FILES := $(shell find $(RESOURCES) -type f 2>/dev/null)
 
