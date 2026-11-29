@@ -12,7 +12,10 @@ import android.os.Looper
 import android.os.Message
 import android.text.Editable
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -437,8 +440,12 @@ class MainActivity : Activity() {
     }
 
     private fun chooseColor() {
-        val names = colorNames.mapIndexed { i, name -> "●  $name" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Accent color · Material primary 500").setItems(names) { _, i -> prefs.edit().putInt("accent",i).apply(); accent = colors[i]; buildMain() }.show()
+        val items = colorNames.mapIndexed { i, name ->
+            SpannableString("●  $name").apply {
+                setSpan(ForegroundColorSpan(colors[i]), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Accent color · Material primary 500").setItems(items) { _, i -> prefs.edit().putInt("accent",i).apply(); accent = colors[i]; buildMain() }.show()
     }
 
     private fun showPrinterPicker() {
