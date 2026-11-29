@@ -504,14 +504,21 @@ class MainActivity : Activity() {
     private fun editPrinter(index: Int?) {
         val old = index?.let { printers[it] }
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(4),dp(20),0) }
-        fun field(label: String, value: String, number: Boolean = false): EditText = EditText(this).apply { hint = label; setText(value); if (number) inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL; setSingleLine(true) }
+        fun field(labelText: String, value: String, number: Boolean = false): EditText {
+            form.addView(TextView(this).apply { text = labelText; textSize = 12f; setTextColor(0xff45515c.toInt()); setPadding(0, dp(6), 0, dp(2)); setTypeface(null, android.graphics.Typeface.BOLD) })
+            return EditText(this).apply {
+                setText(value)
+                if (number) inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setSingleLine(true)
+                form.addView(this)
+            }
+        }
         val name = field("Name", old?.name ?: "Printer")
         val host = field("Printer IP address", old?.host ?: "192.168.1.100")
         val port = field("Printer port", old?.port?.toString() ?: "23", true)
         val bx = field("Bed X size (mm)", old?.bedX?.toString() ?: "220", true)
         val by = field("Bed Y size (mm)", old?.bedY?.toString() ?: "220", true)
         val z = field("Printer Z max height (mm)", old?.zMax?.toString() ?: "250", true)
-        listOf(name,host,port,bx,by,z).forEach { form.addView(it) }
         AlertDialog.Builder(this).setTitle(if (old == null) "Add printer" else "Modify printer").setView(form).setPositiveButton("Save") { _, _ ->
             val p = Printer(name.text.toString().ifBlank { "Printer" }, host.text.toString().trim(), port.text.toString().toIntOrNull()?.coerceIn(1,65535) ?: 23, bx.text.toString().toFloatOrNull()?.coerceAtLeast(1f) ?: 220f, by.text.toString().toFloatOrNull()?.coerceAtLeast(1f) ?: 220f, z.text.toString().toFloatOrNull()?.coerceAtLeast(1f) ?: 250f)
             if (index == null) printers.add(p) else printers[index] = p
