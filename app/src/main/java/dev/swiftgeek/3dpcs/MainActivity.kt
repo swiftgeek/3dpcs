@@ -427,12 +427,19 @@ class MainActivity : Activity() {
                 .setNegativeButton("Cancel", null)
                 .show()
         }
-        val awake = CheckBox(this).apply { text = "Keep screen awake while connected"; isChecked = prefs.getBoolean("awake", true) }
-        content.addView(awake)
+        val awakeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), 0, dp(4)) }
+        val awakeLabel = text("Keep screen awake while connected", 16, 0xff263238.toInt()).apply { gravity = Gravity.CENTER_VERTICAL }
+        awakeRow.addView(awakeLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val awakeSwitch = Switch(this).apply {
+            isChecked = prefs.getBoolean("awake", true)
+        }
+        awakeRow.addView(awakeSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(awakeRow, LinearLayout.LayoutParams(-1, dp(48)))
+
         dialog = AlertDialog.Builder(this).setTitle("Settings").setView(content).setPositiveButton("Save", null).setNegativeButton("Close", null).create()
         dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            prefs.edit().putBoolean("awake", awake.isChecked).apply()
-            if (connected && awake.isChecked) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            prefs.edit().putBoolean("awake", awakeSwitch.isChecked).apply()
+            if (connected && awakeSwitch.isChecked) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             dialog.dismiss()
         } }
         dialog.show()
@@ -602,7 +609,7 @@ class MainActivity : Activity() {
         if (raw.isNotBlank()) try { val arr = org.json.JSONArray(raw); for (i in 0 until arr.length()) { val o=arr.getJSONObject(i); printers.add(Printer(o.optString("name"),o.optString("host"),o.optInt("port",23),o.optDouble("x",220.0).toFloat(),o.optDouble("y",220.0).toFloat(),o.optDouble("z",250.0).toFloat())) } } catch (_: Exception) { }
     }
     private fun savePrinters() { val arr=org.json.JSONArray(); printers.forEach { p -> arr.put(org.json.JSONObject().put("name",p.name).put("host",p.host).put("port",p.port).put("x",p.bedX.toDouble()).put("y",p.bedY.toDouble()).put("z",p.zMax.toDouble())) }; prefs.edit().putString("printers",arr.toString()).apply() }
-    private fun loadPanelOrder(): List<Panel> { val saved=prefs.getString("panelOrder","") ?: ""; val parsed=saved.split(',').mapNotNull { n -> panels.firstOrNull { it.name == n } }; return (parsed + panels.filterNot { parsed.contains(it) }) }
+    private fun loadPanelOrder(): List<Panel> { val saved=prefs.getString("panelOrder","") ?: ""; val parsed=saved.split(','.toString()).mapNotNull { n -> panels.firstOrNull { it.name == n } }; return (parsed + panels.filterNot { parsed.contains(it) }) }
     private fun savePanelOrder(order: List<Panel>) { prefs.edit().putString("panelOrder",order.joinToString(",") { it.name }).apply() }
     private fun fmt(value: Float) = String.format(java.util.Locale.US,"%.2f",value)
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
