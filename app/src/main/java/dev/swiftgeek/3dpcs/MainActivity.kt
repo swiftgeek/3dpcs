@@ -472,21 +472,61 @@ class MainActivity : Activity() {
     }
 
     private fun chooseColor() {
+        var cancelled = true
         val items = colorNames.mapIndexed { i, name ->
             SpannableString("●  $name").apply {
                 setSpan(ForegroundColorSpan(colors[i]), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Accent color · Material primary 500").setItems(items) { _, i -> prefs.edit().putInt("accent",i).apply(); accent = colors[i]; buildMain() }.show()
+        AlertDialog.Builder(this)
+            .setTitle("Accent color · Material primary 500")
+            .setItems(items) { _, i ->
+                cancelled = false
+                prefs.edit().putInt("accent", i).apply()
+                accent = colors[i]
+                buildMain()
+                showSettings()
+            }
+            .setNegativeButton("Cancel") { _, _ ->
+                showSettings()
+            }
+            .setOnCancelListener {
+                if (cancelled) {
+                    showSettings()
+                }
+            }
+            .show()
     }
 
     private fun showPrinterPicker() {
+        var cancelled = true
         val names = printers.map { "${it.name}  ·  ${it.host}:${it.port}" }.toMutableList()
         names.add("＋  Add printer")
-        val dialog = AlertDialog.Builder(this).setTitle("Printers").setItems(names.toTypedArray()) { _, which ->
-            if (which == printers.size) editPrinter(null) else { selectedPrinter = which; prefs.edit().putInt("selected", which).apply(); refreshStatus() }
-        }.create()
-        dialog.setOnShowListener { dialog.listView.setOnItemLongClickListener { _, _, position, _ -> if (position < printers.size) { dialog.dismiss(); printerActions(position) }; true } }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Printers")
+            .setItems(names.toTypedArray()) { _, which ->
+                cancelled = false
+                if (which == printers.size) editPrinter(null) else { selectedPrinter = which; prefs.edit().putInt("selected", which).apply(); refreshStatus(); showSettings() }
+            }
+            .setNegativeButton("Cancel") { _, _ ->
+                showSettings()
+            }
+            .create()
+        dialog.setOnShowListener {
+            dialog.listView.setOnItemLongClickListener { _, _, position, _ ->
+                if (position < printers.size) {
+                    cancelled = false
+                    dialog.dismiss()
+                    printerActions(position)
+                }
+                true
+            }
+        }
+        dialog.setOnCancelListener {
+            if (cancelled) {
+                showSettings()
+            }
+        }
         dialog.show()
     }
 
@@ -494,11 +534,11 @@ class MainActivity : Activity() {
         val options = arrayOf("Connect", "Forget", "Modify")
         AlertDialog.Builder(this).setTitle(printers[index].name).setItems(options) { _, which ->
             when (which) {
-                0 -> { selectedPrinter = index; prefs.edit().putInt("selected",index).apply(); connect() }
-                1 -> AlertDialog.Builder(this).setMessage("Forget ${printers[index].name}?").setPositiveButton("Forget") { _, _ -> printers.removeAt(index); savePrinters(); selectedPrinter = selectedPrinter.coerceIn(0,max(0,printers.size-1)); prefs.edit().putInt("selected",selectedPrinter).apply(); refreshStatus() }.setNegativeButton("Cancel", null).show()
+                0 -> { selectedPrinter = index; prefs.edit().putInt("selected",index).apply(); connect(); showSettings() }
+                1 -> AlertDialog.Builder(this).setMessage("Forget ${printers[index].name}?").setPositiveButton("Forget") { _, _ -> printers.removeAt(index); savePrinters(); selectedPrinter = selectedPrinter.coerceIn(0,max(0,printers.size-1)); prefs.edit().putInt("selected",selectedPrinter).apply(); refreshStatus(); showPrinterPicker() }.setNegativeButton("Cancel") { _, _ -> showPrinterPicker() }.show()
                 2 -> editPrinter(index)
             }
-        }.show()
+        }.setNegativeButton("Cancel") { _, _ -> showPrinterPicker() }.show()
     }
 
     private fun editPrinter(index: Int?) {
@@ -522,20 +562,21 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(if (old == null) "Add printer" else "Modify printer").setView(form).setPositiveButton("Save") { _, _ ->
             val p = Printer(name.text.toString().ifBlank { "Printer" }, host.text.toString().trim(), port.text.toString().toIntOrNull()?.coerceIn(1,65535) ?: 23, bx.text.toString().toFloatOrNull()?.coerceAtLeast(1f) ?: 220f, by.text.toString().toFloatOrNull()?.coerceAtLeast(1f) ?: 220f, z.text.toString().toFloatOrNull()?.coerceAtLeast(1f) ?: 250f)
             if (index == null) printers.add(p) else printers[index] = p
-            savePrinters(); selectedPrinter = (index ?: printers.lastIndex).coerceIn(0,max(0,printers.lastIndex)); prefs.edit().putInt("selected",selectedPrinter).apply(); refreshStatus()
-        }.setNegativeButton("Cancel",null).show()
+            savePrinters(); selectedPrinter = (index ?: printers.lastIndex).coerceIn(0,max(0,printers.lastIndex)); prefs.edit().putInt("selected",selectedPrinter).apply(); refreshStatus(); showPrinterPicker()
+        }.setNegativeButton("Cancel") { _, _ -> showPrinterPicker() }.show()
     }
 
     private fun arrangePanels() {
         val order = loadPanelOrder().toMutableList()
         var selected = 0
-        val dialog = AlertDialog.Builder(this).setTitle("Arrange bottom panels").setSingleChoiceItems(order.map { it.label }.toTypedArray(),0) { _, which -> selected = which }.setNegativeButton("Done",null).create()
+        val dialog = AlertDialog.Builder(this).setTitle("Arrange bottom panels").setSingleChoiceItems(order.map { it.label }.toTypedArray(),0) { _, which -> selected = which }.setNegativeButton("Done") { _, _ -> showSettings() }.create()
         dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "Move up", null as Message?)
         dialog.setButton(AlertDialog.BUTTON_POSITIVE, "Move down", null as Message?)
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { if (selected > 0) { java.util.Collections.swap(order,selected,selected-1); savePanelOrder(order); dialog.dismiss(); arrangePanels() } }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (selected < order.lastIndex) { java.util.Collections.swap(order,selected,selected+1); savePanelOrder(order); dialog.dismiss(); arrangePanels() } }
         }
+        dialog.setOnCancelListener { showSettings() }
         dialog.show()
     }
 
