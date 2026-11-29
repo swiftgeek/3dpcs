@@ -273,6 +273,7 @@ class MainActivity : Activity() {
     }
 
     private fun addGcodeHistory(line: String) {
+        if (gcodeHistory.lastOrNull() == line) return
         gcodeHistory.add(line)
         saveGcodeHistory()
     }
