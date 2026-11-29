@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -51,6 +53,7 @@ class MainActivity : Activity() {
     private var psuSwitch: Switch? = null
     private var psuStateLabel: TextView? = null
     private val consoleLines = mutableListOf<String>()
+    private val gcodeHistory = mutableListOf<String>()
     private val tempHistory = mutableListOf<Float>()
     private val bedTempHistory = mutableListOf<Float>()
     private var nozzleTarget: Float? = null
@@ -67,6 +70,7 @@ class MainActivity : Activity() {
     private lateinit var zSlider: ZSlider
     private lateinit var consoleText: TextView
     private lateinit var commandInput: EditText
+    private lateinit var historyButton: Button
     private val panels = listOf(Panel.CONSOLE, Panel.VIDEO, Panel.XY, Panel.TEMP, Panel.ZGRAPH)
     private val colors = intArrayOf(0xfff44336.toInt(),0xffe91e63.toInt(),0xff9c27b0.toInt(),0xff673ab7.toInt(),0xff3f51b5.toInt(),0xff2196f3.toInt(),0xff03a9f4.toInt(),0xff00bcd4.toInt(),0xff009688.toInt(),0xff4caf50.toInt(),0xff8bc34a.toInt(),0xffcddc39.toInt(),0xffffeb3b.toInt(),0xffffc107.toInt(),0xffff9800.toInt(),0xffff5722.toInt())
     private val colorNames = arrayOf("Red","Pink","Purple","Deep purple","Indigo","Blue","Light blue","Cyan","Teal","Green","Light green","Lime","Yellow","Amber","Orange","Deep orange")
@@ -79,6 +83,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadPrinters()
+        loadGcodeHistory()
         selectedPrinter = prefs.getInt("selected", 0).coerceIn(0, max(0, printers.size - 1))
         activePanel = panels.firstOrNull { it.name == prefs.getString("activePanel", Panel.CONSOLE.name) } ?: Panel.CONSOLE
         accent = colors[prefs.getInt("accent", 8).coerceIn(0, colors.lastIndex)]
@@ -218,14 +223,85 @@ class MainActivity : Activity() {
         scroll.addView(consoleText)
         box.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        commandInput = EditText(this).apply { hint = "Enter G-code"; setSingleLine(true); textSize = 14f; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND; setOnEditorActionListener { _, _, _ -> submitCommand(); true } }
+        commandInput = EditText(this).apply {
+            hint = "Enter G-code"
+            setSingleLine(true)
+            textSize = 14f
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            setOnEditorActionListener { _, _, _ -> submitCommand(); true }
+        }
+        historyButton = button("↺", accent) { showGcodeHistory() }
+        historyButton.contentDescription = "G-code history"
+        historyButton.visibility = if (commandInput.text.isEmpty()) View.VISIBLE else View.GONE
+        commandInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                historyButton.visibility = if (s.isNullOrEmpty()) View.VISIBLE else View.GONE
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
         row.addView(commandInput, LinearLayout.LayoutParams(0, dp(48), 1f))
+        row.addView(historyButton, LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginEnd = dp(4) })
         row.addView(button("Send", accent) { submitCommand() }, LinearLayout.LayoutParams(dp(76), dp(42)))
         box.addView(row)
         return box
     }
 
-    private fun submitCommand() { val line = commandInput.text.toString().trim(); if (line.isNotEmpty()) { sendGcode(line); commandInput.setText("") } }
+    private fun submitCommand() {
+        val command = commandInput.text.toString().trim()
+        if (command.isNotEmpty()) {
+            val lines = command.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+            lines.forEach { addGcodeHistory(it) }
+            sendGcode(command)
+            commandInput.setText("")
+        }
+    }
+
+    private fun loadGcodeHistory() {
+        gcodeHistory.clear()
+        val raw = prefs.getString("gcodeHistory", "") ?: ""
+        if (raw.isNotBlank()) try {
+            val items = org.json.JSONArray(raw)
+            for (i in 0 until items.length()) items.optString(i).takeIf { it.isNotBlank() }?.let { gcodeHistory.add(it) }
+        } catch (_: Exception) { }
+    }
+
+    private fun saveGcodeHistory() {
+        val items = org.json.JSONArray()
+        gcodeHistory.forEach { items.put(it) }
+        prefs.edit().putString("gcodeHistory", items.toString()).apply()
+    }
+
+    private fun addGcodeHistory(line: String) {
+        gcodeHistory.add(line)
+        saveGcodeHistory()
+    }
+
+    private fun showGcodeHistory() {
+        if (gcodeHistory.isEmpty()) {
+            Toast.makeText(this, "No G-code history", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("G-code history")
+            .setItems(gcodeHistory.toTypedArray()) { _, which ->
+                commandInput.setText(gcodeHistory[which])
+                commandInput.setSelection(commandInput.text.length)
+            }
+            .setNegativeButton("Close", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.listView.post { dialog.listView.setSelection(gcodeHistory.lastIndex) }
+        }
+        dialog.show()
+    }
+
+    private fun clearGcodeHistory() {
+        gcodeHistory.clear()
+        saveGcodeHistory()
+        Toast.makeText(this, "G-code history cleared", Toast.LENGTH_SHORT).show()
+    }
+
     private var menuDialog: AlertDialog? = null
 
     private fun showMainMenu(anchor: View) {
@@ -301,6 +377,15 @@ class MainActivity : Activity() {
         content.addView(colorButton, LinearLayout.LayoutParams(-1, dp(50)))
         val arrangeButton = button("Arrange bottom panels", accent) { arrangePanels() }
         content.addView(arrangeButton, LinearLayout.LayoutParams(-1, dp(50)))
+        val clearHistory = button("Clear G-code history", accent) {
+            AlertDialog.Builder(this)
+                .setTitle("Clear G-code history?")
+                .setMessage("This will remove all manually entered G-code lines from history.")
+                .setPositiveButton("Clear") { _, _ -> clearGcodeHistory() }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+        content.addView(clearHistory, LinearLayout.LayoutParams(-1, dp(50)))
         val rate = EditText(this).apply { hint = "Control pad auto-update rate (seconds)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(prefs.getInt("rate", 5).toString()) }
         content.addView(rate)
         val awake = CheckBox(this).apply { text = "Keep screen awake while connected"; isChecked = prefs.getBoolean("awake", true) }
