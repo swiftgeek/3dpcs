@@ -232,9 +232,7 @@ class MainActivity : Activity() {
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, _, _ -> submitCommand(); true }
         }
-        historyButton = button("", accent) { showGcodeHistory() }.apply {
-            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_recent_history, 0, 0, 0)
-        }
+        historyButton = button("↺", accent) { showGcodeHistory() }
         historyButton.contentDescription = "G-code history"
         historyButton.visibility = if (commandInput.text.isEmpty()) View.VISIBLE else View.GONE
         commandInput.addTextChangedListener(object : TextWatcher {
@@ -246,11 +244,7 @@ class MainActivity : Activity() {
         })
         row.addView(commandInput, LinearLayout.LayoutParams(0, dp(48), 1f))
         row.addView(historyButton, LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginEnd = dp(4) })
-        val sendButton = button("", accent) { submitCommand() }.apply {
-            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_send, 0, 0, 0)
-            contentDescription = "Send G-code"
-        }
-        row.addView(sendButton, LinearLayout.LayoutParams(dp(76), dp(42)))
+        row.addView(button("➢", accent) { submitCommand() }.apply { contentDescription = "Send G-code" }, LinearLayout.LayoutParams(dp(76), dp(42)))
         box.addView(row)
         return box
     }
