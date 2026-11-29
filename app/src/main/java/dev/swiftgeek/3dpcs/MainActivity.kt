@@ -479,7 +479,7 @@ class MainActivity : Activity() {
             }
         }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Accent color · Material primary 500")
+            .setTitle("Accent color")
             .setItems(items) { _, i ->
                 cancelled = false
                 prefs.edit().putInt("accent", i).apply()
