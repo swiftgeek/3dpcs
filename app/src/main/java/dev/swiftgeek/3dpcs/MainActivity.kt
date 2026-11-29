@@ -124,6 +124,21 @@ class MainActivity : Activity() {
         }
         controls.addView(spinner, LinearLayout.LayoutParams(dp(125), dp(48)))
         val home = button("⌂  Home", accent) { sendGcode("G28") }
+        home.setOnLongClickListener {
+            val options = arrayOf("Home X", "Home Y", "Home X/Y", "Home Z")
+            AlertDialog.Builder(this)
+                .setTitle("Homing")
+                .setItems(options) { _, which ->
+                    when (which) {
+                        0 -> sendGcode("G28 X")
+                        1 -> sendGcode("G28 Y")
+                        2 -> sendGcode("G28 X Y")
+                        3 -> sendGcode("G28 Z")
+                    }
+                }
+                .show()
+            true
+        }
         controls.addView(home, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(controls)
         val divider = View(this).apply { setBackgroundColor(0xffdce1e5.toInt()) }
