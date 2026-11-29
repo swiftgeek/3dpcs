@@ -416,7 +416,7 @@ class MainActivity : Activity() {
             content.addView(item, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         addRow("Current printer: ${printers.getOrNull(selectedPrinter)?.name ?: "None selected"}  ›") { showPrinterPicker() }
-        addRow("Accent color: ${colorNames[prefs.getInt("accent", 8).coerceIn(0, 15)]}  ●") { chooseColor() }
+        addRow("Accent color: ${colorNames[prefs.getInt("accent", 8).coerceIn(0, 15)]}") { chooseColor() }
         addRow("Arrange bottom panels") { arrangePanels() }
         addRow("Clear G-code history") {
             AlertDialog.Builder(this)
