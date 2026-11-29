@@ -417,6 +417,7 @@ class MainActivity : Activity() {
         }
         addRow("Current printer: ${printers.getOrNull(selectedPrinter)?.name ?: "None selected"}  ›") { showPrinterPicker() }
         addRow("Accent color: ${colorNames[prefs.getInt("accent", 8).coerceIn(0, 15)]}") { chooseColor() }
+        addRow("Polling rate (s): ${prefs.getInt("rate", 5)}") { showRatePicker() }
         addRow("Arrange bottom panels") { arrangePanels() }
         addRow("Clear G-code history") {
             AlertDialog.Builder(this)
@@ -426,17 +427,41 @@ class MainActivity : Activity() {
                 .setNegativeButton("Cancel", null)
                 .show()
         }
-        val rate = EditText(this).apply { hint = "Control pad auto-update rate (seconds)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(prefs.getInt("rate", 5).toString()) }
-        content.addView(rate)
         val awake = CheckBox(this).apply { text = "Keep screen awake while connected"; isChecked = prefs.getBoolean("awake", true) }
         content.addView(awake)
         dialog = AlertDialog.Builder(this).setTitle("Settings").setView(content).setPositiveButton("Save", null).setNegativeButton("Close", null).create()
         dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            prefs.edit().putInt("rate", (rate.text.toString().toIntOrNull() ?: 5).coerceIn(1,120)).putBoolean("awake", awake.isChecked).apply()
+            prefs.edit().putBoolean("awake", awake.isChecked).apply()
             if (connected && awake.isChecked) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             dialog.dismiss()
         } }
         dialog.show()
+    }
+
+    private fun showRatePicker() {
+        val input = EditText(this).apply {
+            hint = "Polling rate (seconds)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(prefs.getInt("rate", 5).toString())
+            setSelection(text.length)
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(input)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Polling rate (s)")
+            .setView(container)
+            .setPositiveButton("Save") { _, _ ->
+                val rate = input.text.toString().toIntOrNull() ?: 5
+                prefs.edit().putInt("rate", rate.coerceIn(1, 120)).apply()
+                showSettings()
+            }
+            .setNegativeButton("Cancel") { _, _ ->
+                showSettings()
+            }
+            .show()
     }
 
     private fun chooseColor() {
