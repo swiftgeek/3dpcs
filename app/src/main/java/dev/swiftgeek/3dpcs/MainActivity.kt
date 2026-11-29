@@ -237,7 +237,7 @@ class MainActivity : Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            setPadding(0, 0, 0, dp(12))
+            setPadding(0, 0, 0, dp(6))
             minWidth = dp(48)
             minimumWidth = dp(48)
         }
@@ -255,7 +255,7 @@ class MainActivity : Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            setPadding(0, 0, 0, dp(12))
+            setPadding(0, 0, 0, dp(6))
             contentDescription = "Send G-code"
             minWidth = 0
             minimumWidth = dp(48)
