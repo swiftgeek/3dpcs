@@ -407,13 +407,15 @@ class MainActivity : Activity() {
 
     private fun showSettings() {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)) }
-        val choose = button("Current printer: ${printers.getOrNull(selectedPrinter)?.name ?: "None selected"}  ›", accent) { showPrinterPicker() }
-        content.addView(choose, LinearLayout.LayoutParams(-1, dp(52)))
-        val colorButton = button("Accent color: ${colorNames[prefs.getInt("accent", 8).coerceIn(0, 15)]}  ●", accent) { chooseColor() }
-        content.addView(colorButton, LinearLayout.LayoutParams(-1, dp(50)))
-        val arrangeButton = button("Arrange bottom panels", accent) { arrangePanels() }
-        content.addView(arrangeButton, LinearLayout.LayoutParams(-1, dp(50)))
-        val clearHistory = button("Clear G-code history", accent) {
+        var dialog: AlertDialog? = null
+        fun addRow(label: String, action: () -> Unit) {
+            val item = TextView(this).apply { text = label; textSize = 16f; setTextColor(0xff263238.toInt()); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(12)); setOnClickListener { dialog?.dismiss(); action() } }
+            content.addView(item, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        addRow("Current printer: ${printers.getOrNull(selectedPrinter)?.name ?: "None selected"}  ›") { showPrinterPicker() }
+        addRow("Accent color: ${colorNames[prefs.getInt("accent", 8).coerceIn(0, 15)]}  ●") { chooseColor() }
+        addRow("Arrange bottom panels") { arrangePanels() }
+        addRow("Clear G-code history") {
             AlertDialog.Builder(this)
                 .setTitle("Clear G-code history?")
                 .setMessage("This will remove all manually entered G-code lines from history.")
@@ -421,12 +423,11 @@ class MainActivity : Activity() {
                 .setNegativeButton("Cancel", null)
                 .show()
         }
-        content.addView(clearHistory, LinearLayout.LayoutParams(-1, dp(50)))
         val rate = EditText(this).apply { hint = "Control pad auto-update rate (seconds)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(prefs.getInt("rate", 5).toString()) }
         content.addView(rate)
         val awake = CheckBox(this).apply { text = "Keep screen awake while connected"; isChecked = prefs.getBoolean("awake", true) }
         content.addView(awake)
-        val dialog = AlertDialog.Builder(this).setTitle("Settings").setView(content).setPositiveButton("Save", null).setNegativeButton("Close", null).create()
+        dialog = AlertDialog.Builder(this).setTitle("Settings").setView(content).setPositiveButton("Save", null).setNegativeButton("Close", null).create()
         dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             prefs.edit().putInt("rate", (rate.text.toString().toIntOrNull() ?: 5).coerceIn(1,120)).putBoolean("awake", awake.isChecked).apply()
             if (connected && awake.isChecked) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
