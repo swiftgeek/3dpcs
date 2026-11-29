@@ -234,6 +234,11 @@ class MainActivity : Activity() {
         }
         historyButton = button("↺", accent) { showGcodeHistory() }.apply {
             textSize = 26f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            minWidth = dp(48)
+            minimumWidth = dp(48)
         }
         historyButton.contentDescription = "G-code history"
         historyButton.visibility = if (commandInput.text.isEmpty()) View.VISIBLE else View.GONE
@@ -246,9 +251,12 @@ class MainActivity : Activity() {
         })
         val sendButton = button("➢", accent) { submitCommand() }.apply {
             textSize = 26f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
             contentDescription = "Send G-code"
             minWidth = 0
-            minimumWidth = 0
+            minimumWidth = dp(48)
         }
         row.addView(commandInput, LinearLayout.LayoutParams(0, dp(48), 1f))
         row.addView(historyButton, LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginEnd = dp(4) })
