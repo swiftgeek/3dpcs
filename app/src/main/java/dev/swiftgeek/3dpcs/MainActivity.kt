@@ -92,6 +92,7 @@ class MainActivity : Activity() {
     private val colorNames = arrayOf("Red","Pink","Purple","Deep purple","Indigo","Blue","Light blue","Cyan","Teal","Green","Light green","Lime","Yellow","Amber","Orange","Deep orange")
     
     private val isDark get() = prefs.getBoolean("darkMode", false)
+    private val listenOnly get() = prefs.getBoolean("listenOnly", false)
     private val bgCol get() = if (isDark) 0xff121212.toInt() else 0xfff4f6f8.toInt()
     private val cardCol get() = if (isDark) 0xff1e1e1e.toInt() else Color.WHITE
     private val textCol get() = if (isDark) 0xffe0e0e0.toInt() else 0xff45515c.toInt()
@@ -777,6 +778,19 @@ class MainActivity : Activity() {
         content.addView(psuRow, LinearLayout.LayoutParams(-1, dp(48)))
         if (connected && psuOn == null) requestPsuState()
         addMenuAction(content, if (connected) "Disconnect" else "Connect") { if (connected) disconnect() else connect() }
+        
+        val listenRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), 0, dp(4)) }
+        val listenLabel = text("Listen only", 16, textCol).apply { gravity = Gravity.CENTER_VERTICAL }
+        listenRow.addView(listenLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val listenSwitch = Switch(this).apply {
+            isChecked = listenOnly
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("listenOnly", checked).apply()
+            }
+        }
+        listenRow.addView(listenSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(listenRow, LinearLayout.LayoutParams(-1, dp(48)))
+
         addMenuAction(content, "Settings") { showSettings() }
         menuDialog = AlertDialog.Builder(this).setTitle("Menu").setView(content).setNegativeButton("Close", null).create()
         menuDialog?.show()
@@ -1019,6 +1033,7 @@ class MainActivity : Activity() {
         val lines = command.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         if (echo) lines.forEach { appendConsole("> $it") }
         if (!connected) { if (echo) appendConsole("Not connected"); return }
+        if (listenOnly) return
         io.execute { try { synchronized(this) { lines.forEach { line -> writer?.apply { write(line); write("\n"); flush() } } } } catch (e: Exception) { main.post { appendConsole("Send failed: ${e.message}"); disconnect() } } }
     }
 
