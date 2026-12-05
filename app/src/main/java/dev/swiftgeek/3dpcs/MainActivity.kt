@@ -506,36 +506,42 @@ class MainActivity : Activity() {
 
     private fun startGcodeSend() {
         if (gcodeFileLines.isEmpty() || !connected) return
-        isSendingFile = true
-        isFilePaused = false
-        expectedSendLine = 1
-        updateSenderButtons()
-        awaitingOk = true
-        sendGcode("M110 N1", false)
+        io.execute {
+            isSendingFile = true
+            isFilePaused = false
+            expectedSendLine = 1
+            awaitingOk = true
+            main.post { updateSenderButtons() }
+            sendGcode("M110 N1", false)
+        }
     }
 
     private fun pauseGcodeSend() {
-        if (!isSendingFile && !isFilePaused) return
-        if (isFilePaused) {
-            isFilePaused = false
-            isSendingFile = true
-            updateSenderButtons()
-            sendNextGcodeLine()
-        } else {
-            isFilePaused = true
-            isSendingFile = false
-            updateSenderButtons()
+        io.execute {
+            if (!isSendingFile && !isFilePaused) return@execute
+            if (isFilePaused) {
+                isFilePaused = false
+                isSendingFile = true
+                main.post { updateSenderButtons() }
+                sendNextGcodeLine()
+            } else {
+                isFilePaused = true
+                isSendingFile = false
+                main.post { updateSenderButtons() }
+            }
         }
     }
 
     private fun restartGcodeSend() {
-        gcodeFileIndex = 0
-        expectedSendLine = 1
-        isFilePaused = false
-        isSendingFile = true
-        updateSenderButtons()
-        awaitingOk = true
-        sendGcode("M110 N1", false)
+        io.execute {
+            gcodeFileIndex = 0
+            expectedSendLine = 1
+            isFilePaused = false
+            isSendingFile = true
+            awaitingOk = true
+            main.post { updateSenderButtons() }
+            sendGcode("M110 N1", false)
+        }
     }
 
     private fun sendNextGcodeLine() {
