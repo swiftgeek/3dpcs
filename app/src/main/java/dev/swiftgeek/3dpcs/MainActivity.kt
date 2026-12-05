@@ -206,20 +206,17 @@ class MainActivity : Activity() {
 
     private fun showTemperatureDialog() {
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), 0) }
-        val nozzleInput = EditText(this).apply {
-            hint = "Nozzle temperature (°C)"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setSingleLine(true)
-            setText(nozzleTarget?.let { fmt(it) } ?: "0")
+        fun field(labelText: String, value: String): EditText {
+            form.addView(TextView(this).apply { text = labelText; textSize = 12f; setTextColor(0xff45515c.toInt()); setPadding(0, dp(6), 0, dp(2)); setTypeface(null, android.graphics.Typeface.BOLD) })
+            return EditText(this).apply {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setSingleLine(true)
+                setText(value)
+                form.addView(this)
+            }
         }
-        val bedInput = EditText(this).apply {
-            hint = "Bed temperature (°C)"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setSingleLine(true)
-            setText(bedTarget?.let { fmt(it) } ?: "0")
-        }
-        form.addView(nozzleInput)
-        form.addView(bedInput)
+        val nozzleInput = field("Nozzle temperature (°C)", nozzleTarget?.let { fmt(it) } ?: "0")
+        val bedInput = field("Bed temperature (°C)", bedTarget?.let { fmt(it) } ?: "0")
         val dialog = AlertDialog.Builder(this).setTitle("Set temperatures").setView(form)
             .setPositiveButton("Apply", null).setNegativeButton("Cancel", null).create()
         dialog.setOnShowListener {
