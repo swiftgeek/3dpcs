@@ -951,7 +951,7 @@ class MainActivity : Activity() {
                 main.post { refreshStatus(); appendConsole("Connected to ${p.host}:${p.port}"); main.removeCallbacks(poller); main.postDelayed(poller,1000); requestPsuState(); sendGcode("M115", false); if (prefs.getBoolean("awake",true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
                 val reader = BufferedReader(InputStreamReader(s.getInputStream(),Charsets.UTF_8))
                 while (connected && !s.isClosed) {
-                    try { val line = reader.readLine() ?: break; main.post { parseReply(line) } } catch (_: java.net.SocketTimeoutException) { }
+                    try { val line = reader.readLine() ?: break; parseReply(line) } catch (_: java.net.SocketTimeoutException) { }
                 }
                 if (connected) main.post { disconnect(); appendConsole("Connection closed") }
             } catch (e: Exception) { main.post { connected = false; refreshStatus(); appendConsole("Connect failed: ${e.message ?: "network error"}") } }
@@ -975,7 +975,7 @@ class MainActivity : Activity() {
     }
 
     private fun parseReply(line: String) {
-        appendConsole(line)
+        main.post { appendConsole(line) }
         
         val resendLine = Regex("(?i)\\bresend\\s*:\\s*([0-9]+)").find(line)?.groupValues?.get(1)?.toIntOrNull()
         if (resendLine != null && isSendingFile) {
@@ -998,12 +998,12 @@ class MainActivity : Activity() {
         if (psuState != null) {
             psuOn = psuState == 1
             psuCommandPending = false
-            updatePsuMenu()
+            main.post { updatePsuMenu() }
         }
         Regex("(?i)\\bEXTRUDER_COUNT\\s*:\\s*(\\d+)\\b").find(line)?.groupValues?.get(1)?.toIntOrNull()?.let { count ->
             extruderCount = max(1, count)
             selectedExtruder = selectedExtruder.coerceIn(0, extruderCount - 1)
-            refreshExtruderPicker()
+            main.post { refreshExtruderPicker() }
         }
         val bed = Regex("(?i)\\bB\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)(?:\\s*/\\s*([0-9]+(?:\\.[0-9]+)?))?").find(line)
         Regex("(?i)\\bT([0-9]+)?\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)(?:\\s*/\\s*([0-9]+(?:\\.[0-9]+)?))?").findAll(line).forEach { match ->
@@ -1024,10 +1024,18 @@ class MainActivity : Activity() {
         }
         bed?.groupValues?.get(1)?.toFloatOrNull()?.let { bedTempHistory.add(it); if (bedTempHistory.size > 80) bedTempHistory.removeAt(0) }
         bed?.groupValues?.getOrNull(2)?.takeIf { it.isNotEmpty() }?.toFloatOrNull()?.let { bedTarget = it }
-        if (extruderTemps.isNotEmpty() || bed != null) refreshTemperatureDisplay()
-        refreshExtruderPicker()
+        if (extruderTemps.isNotEmpty() || bed != null) main.post { refreshTemperatureDisplay() }
+        main.post { refreshExtruderPicker() }
         val z = Regex("Z:([+-]?[0-9]+(?:\\.[0-9]+)?)").find(line)?.groupValues?.get(1)?.toFloatOrNull()
-        if (z != null) { zPosition = z; zHistory.add(z); if (zHistory.size > 80) zHistory.removeAt(0); zSlider.invalidate(); if (activePanel == Panel.ZGRAPH) showPanel(activePanel) }
+        if (z != null) { 
+            zPosition = z
+            zHistory.add(z)
+            if (zHistory.size > 80) zHistory.removeAt(0)
+            main.post { 
+                zSlider.invalidate()
+                if (activePanel == Panel.ZGRAPH) showPanel(activePanel)
+            } 
+        }
     }
 
     private fun jog(axis: String, delta: Float) {
