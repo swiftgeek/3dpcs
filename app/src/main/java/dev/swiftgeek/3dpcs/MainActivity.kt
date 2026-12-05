@@ -540,29 +540,48 @@ class MainActivity : Activity() {
 
     private fun sendNextGcodeLine() {
         if (!isSendingFile || isFilePaused || !connected) return
-        if (gcodeFileIndex >= gcodeFileLines.size) {
-            isSendingFile = false
-            appendConsole("G-code file execution completed.")
-            updateSenderButtons()
-            return
-        }
-        val rawLine = gcodeFileLines[gcodeFileIndex]
-        gcodeFileIndex++
-        val finalCommand = if (useChecksums) {
-            val cmdWithoutComment = rawLine.substringBefore(';')
-            val lineNum = expectedSendLine
-            val base = "N$lineNum $cmdWithoutComment"
-            var checksum = 0
-            for (ch in base) {
-                checksum = checksum xor ch.code
+        io.execute {
+            if (!isSendingFile || isFilePaused || !connected) return@execute
+            if (gcodeFileIndex >= gcodeFileLines.size) {
+                isSendingFile = false
+                main.post { 
+                    appendConsole("G-code file execution completed.")
+                    updateSenderButtons()
+                }
+                return@execute
             }
-            expectedSendLine++
-            "$base*$checksum"
-        } else {
-            rawLine
+            val rawLine = gcodeFileLines[gcodeFileIndex]
+            gcodeFileIndex++
+            val finalCommand = if (useChecksums) {
+                val cmdWithoutComment = rawLine.substringBefore(';')
+                val lineNum = expectedSendLine
+                val base = "N$lineNum $cmdWithoutComment"
+                var checksum = 0
+                for (ch in base) {
+                    checksum = checksum xor ch.code
+                }
+                expectedSendLine++
+                "$base*$checksum"
+            } else {
+                rawLine
+            }
+            awaitingOk = true
+            try {
+                synchronized(this) {
+                    writer?.apply {
+                        write(finalCommand)
+                        write("\n")
+                        flush()
+                    }
+                }
+                main.post { appendConsole("> $finalCommand") }
+            } catch (e: Exception) {
+                main.post { 
+                    appendConsole("Send failed: ${e.message}")
+                    disconnect()
+                }
+            }
         }
-        awaitingOk = true
-        sendGcode(finalCommand)
     }
 
     private fun consolePanel(): View {
