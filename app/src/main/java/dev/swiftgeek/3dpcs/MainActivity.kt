@@ -100,6 +100,7 @@ class MainActivity : Activity() {
     private var expectedSendLine = 1
     private var awaitingOk = false
     private var gcodeStatusLabel: TextView? = null
+    private var gcodeLineLabel: TextView? = null
     private var startButton: Button? = null
     private var pauseButton: Button? = null
     private val PICK_GCODE_FILE = 1001
@@ -149,7 +150,7 @@ class MainActivity : Activity() {
         spinner.setSelection(1)
         spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { step = floatArrayOf(.1f, 1f, 10f, 100f)[position] }
+            override fun onItemSelected(parent: android.widget.AdapterView<*>, view: View?, position: Int, id: Long) { step = floatArrayOf(.1f, 1f, 10f, 100f)[position] }
         }
         controlsLayout.addView(spinner, LinearLayout.LayoutParams(dp(125), dp(48)))
         val home = button("⌂  Home", accent) { sendGcode("G28") }
@@ -421,9 +422,14 @@ class MainActivity : Activity() {
         box.addView(loadBtn, LinearLayout.LayoutParams(-1, dp(44)))
 
         gcodeStatusLabel = text(gcodeFileName?.let { "Loaded: $it (${gcodeFileLines.size} lines)" } ?: "No file loaded", 14, 0xff45515c.toInt()).apply {
-            setPadding(0, dp(12), 0, dp(8))
+            setPadding(0, dp(12), 0, dp(2))
         }
         box.addView(gcodeStatusLabel)
+
+        gcodeLineLabel = text("Last sent line: —", 14, 0xff45515c.toInt()).apply {
+            setPadding(0, 0, 0, dp(8))
+        }
+        box.addView(gcodeLineLabel)
 
         val checkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(8)) }
         val checksumSwitch = Switch(this).apply {
@@ -481,6 +487,7 @@ class MainActivity : Activity() {
                     isSendingFile = false
                     isFilePaused = false
                     gcodeStatusLabel?.text = "Loaded: $name (${lines.size} lines)"
+                    gcodeLineLabel?.text = "Last sent line: —"
                     updateSenderButtons()
                     Toast.makeText(this, "Loaded ${lines.size} G-code lines", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
@@ -541,7 +548,10 @@ class MainActivity : Activity() {
             isFilePaused = false
             isSendingFile = true
             awaitingOk = true
-            main.post { updateSenderButtons() }
+            main.post { 
+                updateSenderButtons()
+                gcodeLineLabel?.text = "Last sent line: —"
+            }
             sendGcode("M110 N1", false)
         }
     }
@@ -560,9 +570,9 @@ class MainActivity : Activity() {
             }
             val rawLine = gcodeFileLines[gcodeFileIndex]
             gcodeFileIndex++
+            val lineNum = expectedSendLine
             val finalCommand = if (useChecksums) {
                 val cmdWithoutComment = rawLine.substringBefore(';')
-                val lineNum = expectedSendLine
                 val base = "N$lineNum $cmdWithoutComment"
                 var checksum = 0
                 for (ch in base) {
@@ -571,6 +581,7 @@ class MainActivity : Activity() {
                 expectedSendLine++
                 "$base*$checksum"
             } else {
+                expectedSendLine++
                 rawLine
             }
             awaitingOk = true
@@ -582,7 +593,10 @@ class MainActivity : Activity() {
                         flush()
                     }
                 }
-                main.post { appendConsole("> $finalCommand") }
+                main.post { 
+                    appendConsole("> $finalCommand")
+                    gcodeLineLabel?.text = "Last sent line: $lineNum (${gcodeFileIndex}/${gcodeFileLines.size})"
+                }
             } catch (e: Exception) {
                 main.post { 
                     appendConsole("Send failed: ${e.message}")
