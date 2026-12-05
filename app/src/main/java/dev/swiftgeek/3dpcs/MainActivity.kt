@@ -197,7 +197,7 @@ class MainActivity : Activity() {
         header.addView(button("Set", accent) { showTemperatureDialog() }, LinearLayout.LayoutParams(dp(76), dp(40)))
         temperatureTargetsLabel = text("", 13, 0xff45515c.toInt()).apply { setPadding(dp(8), 0, 0, 0) }
         header.addView(temperatureTargetsLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        box.addView(header, LinearLayout.LayoutParams(-1, dp(44)))
+        box.addView(header, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         temperatureGraph = TemperatureGraph(this)
         box.addView(temperatureGraph, LinearLayout.LayoutParams(-1, 0, 1f))
         refreshTemperatureDisplay()
@@ -239,7 +239,7 @@ class MainActivity : Activity() {
         val bedCurrent = bedTempHistory.lastOrNull()?.let { fmt(it) } ?: "—"
         val nozzleSetpoint = nozzleTarget?.let { fmt(it) } ?: "—"
         val bedSetpoint = bedTarget?.let { fmt(it) } ?: "—"
-        temperatureTargetsLabel?.text = "Nozzle $nozzleCurrent / $nozzleSetpoint°C  ·  Bed $bedCurrent / $bedSetpoint°C"
+        temperatureTargetsLabel?.text = "Nozzle $nozzleCurrent / $nozzleSetpoint°C\nBed $bedCurrent / $bedSetpoint°C"
         temperatureGraph?.invalidate()
     }
 
