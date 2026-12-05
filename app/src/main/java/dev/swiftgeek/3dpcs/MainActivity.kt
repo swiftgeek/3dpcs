@@ -82,6 +82,9 @@ class MainActivity : Activity() {
     private lateinit var consoleText: TextView
     private lateinit var commandInput: EditText
     private lateinit var historyButton: Button
+    private lateinit var topPanel: LinearLayout
+    private lateinit var controlsLayout: LinearLayout
+    private lateinit var headerDivider: View
     private val panels = listOf(Panel.CONSOLE, Panel.VIDEO, Panel.XY, Panel.TEMP, Panel.ZGRAPH, Panel.EXTRUDER)
     private val colors = intArrayOf(0xfff44336.toInt(),0xffe91e63.toInt(),0xff9c27b0.toInt(),0xff673ab7.toInt(),0xff3f51b5.toInt(),0xff2196f3.toInt(),0xff03a9f4.toInt(),0xff00bcd4.toInt(),0xff009688.toInt(),0xff4caf50.toInt(),0xff8bc34a.toInt(),0xffcddc39.toInt(),0xffffeb3b.toInt(),0xffffc107.toInt(),0xffff9800.toInt(),0xffff5722.toInt())
     private val colorNames = arrayOf("Red","Pink","Purple","Deep purple","Indigo","Blue","Light blue","Cyan","Teal","Green","Light green","Lime","Yellow","Amber","Orange","Deep orange")
@@ -104,7 +107,7 @@ class MainActivity : Activity() {
 
     private fun buildMain() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); setBackgroundColor(0xfff4f6f8.toInt()) }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP; background = rounded(Color.WHITE, 18); setPadding(dp(8), dp(8), dp(8), dp(8)) }
+        topPanel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP; background = rounded(Color.WHITE, 18); setPadding(dp(8), dp(8), dp(8), dp(8)) }
         val dpadColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP }
         status = text(if (connected) "Connected" else "Disconnected", 14, 0xff45515c.toInt()).apply { setTypeface(null, android.graphics.Typeface.BOLD); gravity = Gravity.START or Gravity.CENTER_VERTICAL }
         val dpadHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -113,7 +116,7 @@ class MainActivity : Activity() {
         dpadHeader.addView(status, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(4) })
         dpadColumn.addView(dpadHeader, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
         dpadColumn.addView(makeDpad(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        top.addView(dpadColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.2f))
+        topPanel.addView(dpadColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.2f))
         val zBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0) }
         val up = button("+", accent) { jog("Z", step) }
         zBox.addView(up, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
@@ -121,10 +124,10 @@ class MainActivity : Activity() {
         zBox.addView(zSlider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val down = button("−", accent) { jog("Z", -step) }
         zBox.addView(down, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
-        top.addView(zBox, LinearLayout.LayoutParams(0, dp(210), 1.25f))
-        root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(226)))
-        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6)) }
-        controls.addView(text("Step", 14, Color.DKGRAY))
+        topPanel.addView(zBox, LinearLayout.LayoutParams(0, dp(210), 1.25f))
+        root.addView(topPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(226)))
+        controlsLayout = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6)) }
+        controlsLayout.addView(text("Step", 14, Color.DKGRAY))
         val spinner = Spinner(this)
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, arrayOf("0.1 mm", "1 mm", "10 mm", "100 mm"))
         spinner.setSelection(1)
@@ -132,7 +135,7 @@ class MainActivity : Activity() {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { step = floatArrayOf(.1f, 1f, 10f, 100f)[position] }
         }
-        controls.addView(spinner, LinearLayout.LayoutParams(dp(125), dp(48)))
+        controlsLayout.addView(spinner, LinearLayout.LayoutParams(dp(125), dp(48)))
         val home = button("⌂  Home", accent) { sendGcode("G28") }
         home.setOnLongClickListener {
             val options = arrayOf("Home X", "Home Y", "Home X/Y", "Home Z")
@@ -149,10 +152,10 @@ class MainActivity : Activity() {
                 .show()
             true
         }
-        controls.addView(home, LinearLayout.LayoutParams(0, dp(44), 1f))
-        root.addView(controls)
-        val divider = View(this).apply { setBackgroundColor(0xffdce1e5.toInt()) }
-        root.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
+        controlsLayout.addView(home, LinearLayout.LayoutParams(0, dp(44), 1f))
+        root.addView(controlsLayout)
+        headerDivider = View(this).apply { setBackgroundColor(0xffdce1e5.toInt()) }
+        root.addView(headerDivider, LinearLayout.LayoutParams(-1, dp(1)))
         panelHost = FrameLayout(this)
         root.addView(panelHost, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -181,6 +184,9 @@ class MainActivity : Activity() {
         extruderPicker = null
         extruderTotalLabel = null
         extruderTempLabel = null
+        if (::topPanel.isInitialized) topPanel.visibility = View.VISIBLE
+        if (::controlsLayout.isInitialized) controlsLayout.visibility = View.VISIBLE
+        if (::headerDivider.isInitialized) headerDivider.visibility = View.VISIBLE
         when (panel) {
             Panel.CONSOLE -> panelHost.addView(consolePanel())
             Panel.VIDEO -> panelHost.addView(TextView(this).apply { text = "Printer video stream\n\nNot configured"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(0xff65717b.toInt()); background = rounded(Color.WHITE, 14) })
@@ -385,6 +391,12 @@ class MainActivity : Activity() {
             textSize = 14f
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, _, _ -> submitCommand(); true }
+            setOnFocusChangeListener { _, hasFocus ->
+                val hide = hasFocus && activePanel == Panel.CONSOLE
+                topPanel.visibility = if (hide) View.GONE else View.VISIBLE
+                if (::controlsLayout.isInitialized) controlsLayout.visibility = if (hide) View.GONE else View.VISIBLE
+                if (::headerDivider.isInitialized) headerDivider.visibility = if (hide) View.GONE else View.VISIBLE
+            }
         }
         historyButton = button("↺", accent) { showGcodeHistory() }.apply {
             textSize = 26f
