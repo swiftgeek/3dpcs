@@ -595,7 +595,8 @@ class MainActivity : Activity() {
                 }
                 main.post { 
                     appendConsole("> $finalCommand")
-                    gcodeLineLabel?.text = "Last sent line: $lineNum (${gcodeFileIndex}/${gcodeFileLines.size})"
+                    val percent = if (gcodeFileLines.isNotEmpty()) (gcodeFileIndex.toFloat() / gcodeFileLines.size.toFloat() * 100f).coerceIn(0f, 100f) else 0f
+                    gcodeLineLabel?.text = "Last sent line: $lineNum (${fmt(percent)}%)"
                 }
             } catch (e: Exception) {
                 main.post { 
