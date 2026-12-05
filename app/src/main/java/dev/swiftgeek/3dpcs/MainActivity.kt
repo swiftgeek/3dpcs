@@ -973,10 +973,12 @@ class MainActivity : Activity() {
         
         val resendLine = Regex("(?i)\\bresend\\s*:\\s*([0-9]+)").find(line)?.groupValues?.get(1)?.toIntOrNull()
         if (resendLine != null && isSendingFile) {
-            expectedSendLine = resendLine
-            gcodeFileIndex = (resendLine - 1).coerceIn(0, gcodeFileLines.size)
-            awaitingOk = false
-            sendNextGcodeLine()
+            io.execute {
+                expectedSendLine = resendLine
+                gcodeFileIndex = (resendLine - 1).coerceIn(0, gcodeFileLines.size)
+                awaitingOk = false
+                sendNextGcodeLine()
+            }
             return
         }
 
