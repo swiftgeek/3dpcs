@@ -119,7 +119,11 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val dark = getSharedPreferences("pcs", MODE_PRIVATE).getBoolean("darkMode", false)
+        setTheme(if (dark) android.R.style.Theme_DeviceDefault_NoActionBar else android.R.style.Theme_DeviceDefault_Light_NoActionBar)
         super.onCreate(savedInstanceState)
+        window.navigationBarColor = bgCol
+        window.statusBarColor = bgCol
         loadPrinters()
         loadGcodeHistory()
         selectedPrinter = prefs.getInt("selected", 0).coerceIn(0, max(0, printers.size - 1))
