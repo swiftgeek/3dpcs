@@ -34,7 +34,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 private data class Printer(val name: String, val host: String, val port: Int, val bedX: Float, val bedY: Float, val zMax: Float)
-private enum class Panel(val label: String) { CONSOLE("Console"), VIDEO("Video"), XY("X/Y"), TEMP("Temps"), ZGRAPH("Z graph"), EXTRUDER("Extruder") }
+private enum class Panel(val label: String) { CONSOLE("Console"), VIDEO("Video"), XY("X/Y"), TEMP("Temps"), ZGRAPH("Z graph"), EXTRUDER("Extruder"), GSENDER("G-code sender") }
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("pcs", MODE_PRIVATE) }
@@ -85,9 +85,24 @@ class MainActivity : Activity() {
     private lateinit var topPanel: LinearLayout
     private lateinit var controlsLayout: LinearLayout
     private lateinit var headerDivider: View
-    private val panels = listOf(Panel.CONSOLE, Panel.VIDEO, Panel.XY, Panel.TEMP, Panel.ZGRAPH, Panel.EXTRUDER)
+    private val panels = listOf(Panel.CONSOLE, Panel.VIDEO, Panel.XY, Panel.TEMP, Panel.ZGRAPH, Panel.EXTRUDER, Panel.GSENDER)
     private val colors = intArrayOf(0xfff44336.toInt(),0xffe91e63.toInt(),0xff9c27b0.toInt(),0xff673ab7.toInt(),0xff3f51b5.toInt(),0xff2196f3.toInt(),0xff03a9f4.toInt(),0xff00bcd4.toInt(),0xff009688.toInt(),0xff4caf50.toInt(),0xff8bc34a.toInt(),0xffcddc39.toInt(),0xffffeb3b.toInt(),0xffffc107.toInt(),0xffff9800.toInt(),0xffff5722.toInt())
     private val colorNames = arrayOf("Red","Pink","Purple","Deep purple","Indigo","Blue","Light blue","Cyan","Teal","Green","Light green","Lime","Yellow","Amber","Orange","Deep orange")
+    
+    private var gcodeFileLines = mutableListOf<String>()
+    private var gcodeFileName: String? = null
+    private var gcodeFileIndex = 0
+    private var isSendingFile = false
+    private var isFilePaused = false
+    private var useChecksums = true
+    private var expectedSendLine = 1
+    private var awaitingOk = false
+    private var gcodeStatusLabel: TextView? = null
+    private var startButton: Button? = null
+    private var pauseButton: Button? = null
+    private var restartButton: Button? = null
+    private val PICK_GCODE_FILE = 1001
+
     private val poller = object : Runnable {
         override fun run() {
             if (connected) { sendGcode("M105", false); sendGcode("M114", false); requestPsuState(); main.postDelayed(this, (prefs.getInt("rate", 5).coerceIn(1, 120) * 1000L)) }
@@ -208,6 +223,7 @@ class MainActivity : Activity() {
             Panel.TEMP -> panelHost.addView(temperaturePanel())
             Panel.ZGRAPH -> panelHost.addView(HistoryGraph(this, "Z height (mm)", zHistory, accent))
             Panel.EXTRUDER -> panelHost.addView(extruderPanel())
+            Panel.GSENDER -> panelHost.addView(gcodeSenderPanel())
         }
     }
 
@@ -389,6 +405,153 @@ class MainActivity : Activity() {
         val toolPrefix = if (extruderCount > 1) "T$selectedExtruder\n" else ""
         val delta = if (retract) -length else length
         sendGcode("${toolPrefix}M83\nG1 E${fmt(delta)} F${fmt(speed)}\nM82")
+    }
+
+    private fun gcodeSenderPanel(): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Color.WHITE, 14); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+        
+        val loadBtn = button("Load G-code File", accent) {
+            val intent = android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).apply {
+                type = "*/*"
+                addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            }
+            startActivityForResult(android.content.Intent.createChooser(intent, "Select G-code File"), PICK_GCODE_FILE)
+        }
+        box.addView(loadBtn, LinearLayout.LayoutParams(-1, dp(44)))
+
+        gcodeStatusLabel = text(gcodeFileName?.let { "Loaded: $it (${gcodeFileLines.size} lines)" } ?: "No file loaded", 14, 0xff45515c.toInt()).apply {
+            setPadding(0, dp(12), 0, dp(8))
+        }
+        box.addView(gcodeStatusLabel)
+
+        val checkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(8)) }
+        val checksumSwitch = Switch(this).apply {
+            isChecked = useChecksums
+            setOnCheckedChangeListener { _, checked -> useChecksums = checked }
+        }
+        checkRow.addView(checksumSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        checkRow.addView(text("Send line numbers & checksums", 14, 0xff45515c.toInt()).apply { setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        box.addView(checkRow)
+
+        val btnRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
+        startButton = button("Start", accent) { startGcodeSend() }.apply { isEnabled = gcodeFileLines.isNotEmpty() && !isSendingFile }
+        pauseButton = button("Pause", accent) { pauseGcodeSend() }.apply { isEnabled = isSendingFile }
+        btnRow1.addView(startButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) })
+        btnRow1.addView(pauseButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
+        box.addView(btnRow1)
+
+        val btnRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(8)) }
+        restartButton = button("Restart", accent) { restartGcodeSend() }.apply { isEnabled = isFilePaused }
+        btnRow2.addView(restartButton, LinearLayout.LayoutParams(-1, dp(44), 1f))
+        box.addView(btnRow2)
+
+        updateSenderButtons()
+        return box
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_GCODE_FILE && resultCode == RESULT_OK) {
+            data?.data?.let { uri ->
+                try {
+                    val cursor = contentResolver.query(uri, null, null, null, null)
+                    var name = "gcode_file.gcode"
+                    cursor?.use {
+                        if (it.moveToFirst()) {
+                            val nameIndex = it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                            if (nameIndex != -1) name = it.getString(nameIndex)
+                        }
+                    }
+                    val lines = mutableListOf<String>()
+                    contentResolver.openInputStream(uri)?.use { inputStream ->
+                        BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).use { reader ->
+                            var line = reader.readLine()
+                            while (line != null) {
+                                val trimmed = line.substringBefore(';').trim()
+                                if (trimmed.isNotEmpty()) lines.add(trimmed)
+                                line = reader.readLine()
+                            }
+                        }
+                    }
+                    gcodeFileLines = lines
+                    gcodeFileName = name
+                    gcodeFileIndex = 0
+                    isSendingFile = false
+                    isFilePaused = false
+                    gcodeStatusLabel?.text = "Loaded: $name (${lines.size} lines)"
+                    updateSenderButtons()
+                    Toast.makeText(this, "Loaded ${lines.size} G-code lines", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Failed to load file: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun updateSenderButtons() {
+        startButton?.isEnabled = gcodeFileLines.isNotEmpty() && !isSendingFile && !isFilePaused
+        pauseButton?.isEnabled = isSendingFile || isFilePaused
+        pauseButton?.text = if (isFilePaused) "Resume" else "Pause"
+        restartButton?.isEnabled = isFilePaused
+    }
+
+    private fun startGcodeSend() {
+        if (gcodeFileLines.isEmpty() || !connected) return
+        isSendingFile = true
+        isFilePaused = false
+        expectedSendLine = 1
+        updateSenderButtons()
+        sendNextGcodeLine()
+    }
+
+    private fun pauseGcodeSend() {
+        if (!isSendingFile && !isFilePaused) return
+        if (isFilePaused) {
+            isFilePaused = false
+            isSendingFile = true
+            updateSenderButtons()
+            sendNextGcodeLine()
+        } else {
+            isFilePaused = true
+            isSendingFile = false
+            updateSenderButtons()
+        }
+    }
+
+    private fun restartGcodeSend() {
+        gcodeFileIndex = 0
+        expectedSendLine = 1
+        isFilePaused = false
+        isSendingFile = true
+        updateSenderButtons()
+        sendNextGcodeLine()
+    }
+
+    private fun sendNextGcodeLine() {
+        if (!isSendingFile || isFilePaused || !connected) return
+        if (gcodeFileIndex >= gcodeFileLines.size) {
+            isSendingFile = false
+            appendConsole("G-code file execution completed.")
+            updateSenderButtons()
+            return
+        }
+        val rawLine = gcodeFileLines[gcodeFileIndex]
+        gcodeFileIndex++
+        val finalCommand = if (useChecksums) {
+            val cmdWithoutComment = rawLine.substringBefore(';')
+            val lineNum = expectedSendLine
+            val base = "N$lineNum $cmdWithoutComment"
+            var checksum = 0
+            for (ch in base) {
+                checksum = checksum xor ch.code
+            }
+            expectedSendLine++
+            "$base*$checksum"
+        } else {
+            rawLine
+        }
+        awaitingOk = true
+        sendGcode(finalCommand)
     }
 
     private fun consolePanel(): View {
@@ -777,6 +940,12 @@ class MainActivity : Activity() {
 
     private fun parseReply(line: String) {
         appendConsole(line)
+        if (line.startsWith("ok", ignoreCase = true) || line.contains("ok", ignoreCase = true)) {
+            if (awaitingOk && isSendingFile) {
+                awaitingOk = false
+                sendNextGcodeLine()
+            }
+        }
         val psuState = Regex("(?i)\\bPS\\s*:\\s*([01])\\b").find(line)?.groupValues?.get(1)?.toIntOrNull()
         if (psuState != null) {
             psuOn = psuState == 1
