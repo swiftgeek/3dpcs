@@ -82,6 +82,7 @@ class MainActivity : Activity() {
     private lateinit var consoleText: TextView
     private lateinit var commandInput: EditText
     private lateinit var historyButton: Button
+    private var userScrolledUp = false
     private lateinit var topPanel: LinearLayout
     private lateinit var controlsLayout: LinearLayout
     private lateinit var headerDivider: View
@@ -592,7 +593,15 @@ class MainActivity : Activity() {
 
     private fun consolePanel(): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Color.WHITE, 14); setPadding(dp(10), dp(8), dp(10), dp(8)) }
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            setOnScrollChangeListener { _, _, scrollY, _, _ ->
+                val child = getChildAt(0)
+                if (child != null) {
+                    val maxScrollY = child.height - height
+                    userScrolledUp = scrollY < maxScrollY - dp(30)
+                }
+            }
+        }
         consoleText = text(consoleLines.joinToString("\n"), 13, 0xff263238.toInt()).apply { 
             typeface = android.graphics.Typeface.MONOSPACE
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -1057,14 +1066,10 @@ class MainActivity : Activity() {
         consoleLines.add(line); if (consoleLines.size > 300) consoleLines.removeAt(0)
         if (::consoleText.isInitialized) {
             val scroll = consoleText.parent as? ScrollView
-            val atBottom = scroll?.let { 
-                it.scrollY >= (it.getChildAt(0)?.height ?: 0) - it.height - dp(40) 
-            } ?: true
-            
             consoleText.text = consoleLines.joinToString("\n")
             
-            scroll?.post {
-                if (atBottom) {
+            if (!userScrolledUp) {
+                scroll?.post {
                     scroll.fullScroll(View.FOCUS_DOWN)
                 }
             }
