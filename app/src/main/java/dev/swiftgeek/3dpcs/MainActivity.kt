@@ -1069,9 +1069,7 @@ class MainActivity : Activity() {
             consoleText.text = consoleLines.joinToString("\n")
             
             if (!userScrolledUp) {
-                scroll?.post {
-                    scroll.fullScroll(View.FOCUS_DOWN)
-                }
+                scroll?.scrollTo(0, Int.MAX_VALUE)
             }
         }
     }
