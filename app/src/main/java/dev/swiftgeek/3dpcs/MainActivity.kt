@@ -34,7 +34,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 private data class Printer(val name: String, val host: String, val port: Int, val bedX: Float, val bedY: Float, val zMax: Float)
-private enum class Panel(val label: String) { CONSOLE("Console"), VIDEO("Video"), XY("X/Y"), TEMP("Temps"), ZGRAPH("Z graph") }
+private enum class Panel(val label: String) { CONSOLE("Console"), VIDEO("Video"), XY("X/Y"), TEMP("Temps"), ZGRAPH("Z graph"), EXTRUDER("Extruder") }
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("pcs", MODE_PRIVATE) }
@@ -56,6 +56,10 @@ class MainActivity : Activity() {
     private var psuCommandPending = false
     private var psuSwitch: Switch? = null
     private var psuStateLabel: TextView? = null
+    private var extruderCount = 1
+    private var selectedExtruder = 0
+    private var extruderPicker: NumberPicker? = null
+    private var extruderTotalLabel: TextView? = null
     private val consoleLines = mutableListOf<String>()
     private val gcodeHistory = mutableListOf<String>()
     private val tempHistory = mutableListOf<Float>()
@@ -75,7 +79,7 @@ class MainActivity : Activity() {
     private lateinit var consoleText: TextView
     private lateinit var commandInput: EditText
     private lateinit var historyButton: Button
-    private val panels = listOf(Panel.CONSOLE, Panel.VIDEO, Panel.XY, Panel.TEMP, Panel.ZGRAPH)
+    private val panels = listOf(Panel.CONSOLE, Panel.VIDEO, Panel.XY, Panel.TEMP, Panel.ZGRAPH, Panel.EXTRUDER)
     private val colors = intArrayOf(0xfff44336.toInt(),0xffe91e63.toInt(),0xff9c27b0.toInt(),0xff673ab7.toInt(),0xff3f51b5.toInt(),0xff2196f3.toInt(),0xff03a9f4.toInt(),0xff00bcd4.toInt(),0xff009688.toInt(),0xff4caf50.toInt(),0xff8bc34a.toInt(),0xffcddc39.toInt(),0xffffeb3b.toInt(),0xffffc107.toInt(),0xffff9800.toInt(),0xffff5722.toInt())
     private val colorNames = arrayOf("Red","Pink","Purple","Deep purple","Indigo","Blue","Light blue","Cyan","Teal","Green","Light green","Lime","Yellow","Amber","Orange","Deep orange")
     private val poller = object : Runnable {
@@ -171,12 +175,15 @@ class MainActivity : Activity() {
 
     private fun showPanel(panel: Panel) {
         panelHost.removeAllViews()
+        extruderPicker = null
+        extruderTotalLabel = null
         when (panel) {
             Panel.CONSOLE -> panelHost.addView(consolePanel())
             Panel.VIDEO -> panelHost.addView(TextView(this).apply { text = "Printer video stream\n\nNot configured"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(0xff65717b.toInt()); background = rounded(Color.WHITE, 14) })
             Panel.XY -> panelHost.addView(XYPad(this))
             Panel.TEMP -> panelHost.addView(temperaturePanel())
             Panel.ZGRAPH -> panelHost.addView(HistoryGraph(this, "Z height (mm)", zHistory, accent))
+            Panel.EXTRUDER -> panelHost.addView(extruderPanel())
         }
     }
 
@@ -233,6 +240,117 @@ class MainActivity : Activity() {
         val bedSetpoint = bedTarget?.let { fmt(it) } ?: "—"
         temperatureTargetsLabel?.text = "Nozzle $nozzleCurrent / $nozzleSetpoint°C  ·  Bed $bedCurrent / $bedSetpoint°C"
         temperatureGraph?.invalidate()
+    }
+
+    private fun refreshExtruderPicker() {
+        extruderPicker?.apply {
+            displayedValues = null
+            minValue = 0
+            maxValue = max(0, extruderCount - 1)
+            displayedValues = Array(extruderCount) { "T$it" }
+            value = selectedExtruder.coerceIn(0, maxValue)
+            wrapSelectorWheel = false
+            isEnabled = extruderCount > 1
+        }
+        extruderTotalLabel?.text = "Total: $extruderCount"
+    }
+
+    private fun extruderPanel(): View {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.WHITE, 14)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        // Extruder selector row (NumberPicker + total count from M115)
+        val pickerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        pickerRow.addView(
+            text("Extruder", 14, 0xff45515c.toInt()).apply { setTypeface(null, android.graphics.Typeface.BOLD) },
+            LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        extruderPicker = NumberPicker(this).apply {
+            descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
+            setOnValueChangedListener { _, _, newVal -> selectedExtruder = newVal }
+        }
+        pickerRow.addView(extruderPicker, LinearLayout.LayoutParams(dp(96), dp(96)))
+        extruderTotalLabel = text("", 14, 0xff45515c.toInt()).apply { setPadding(dp(12), 0, 0, 0) }
+        pickerRow.addView(extruderTotalLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        content.addView(pickerRow)
+        refreshExtruderPicker()
+
+        // Helper for Length / Speed rows with trailing ▲ / ▼ buttons
+        fun numericRow(labelText: String, prefKey: String, defaultVal: Float, stepDelta: Float, minVal: Float): EditText {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            row.addView(
+                text(labelText, 14, 0xff45515c.toInt()).apply { setTypeface(null, android.graphics.Typeface.BOLD) },
+                LinearLayout.LayoutParams(dp(116), ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+            val input = EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setSingleLine(true)
+                textSize = 14f
+                setText(fmt(prefs.getFloat(prefKey, defaultVal).coerceAtLeast(minVal)))
+            }
+            fun adjust(delta: Float) {
+                val current = input.text.toString().toFloatOrNull() ?: defaultVal
+                val next = (current + delta).coerceAtLeast(minVal)
+                input.setText(fmt(next))
+                input.setSelection(input.text.length)
+                prefs.edit().putFloat(prefKey, next).apply()
+            }
+            val upBtn = button("▲", accent) { adjust(stepDelta) }
+            val downBtn = button("▼", accent) { adjust(-stepDelta) }
+            row.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
+            row.addView(upBtn, LinearLayout.LayoutParams(dp(44), dp(42)).apply { marginStart = dp(4) })
+            row.addView(downBtn, LinearLayout.LayoutParams(dp(44), dp(42)).apply { marginStart = dp(4) })
+            content.addView(row)
+            return input
+        }
+
+        val lengthInput = numericRow("Length (mm)", "extrudeLength", 10f, 1f, 0.1f)
+        val speedInput = numericRow("Speed (mm/min)", "extrudeSpeed", 120f, 10f, 1f)
+
+        // Extrude / Retract action buttons
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        actions.addView(
+            button("Extrude", accent) { performExtrusion(false, lengthInput, speedInput) },
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) }
+        )
+        actions.addView(
+            button("Retract", accent) { performExtrusion(true, lengthInput, speedInput) },
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) }
+        )
+        content.addView(actions)
+
+        scroll.addView(content)
+        container.addView(scroll, LinearLayout.LayoutParams(-1, -1))
+        return container
+    }
+
+    private fun performExtrusion(retract: Boolean, lengthInput: EditText, speedInput: EditText) {
+        val length = lengthInput.text.toString().toFloatOrNull()
+        val speed = speedInput.text.toString().toFloatOrNull()
+        if (length == null || speed == null || length <= 0f || speed <= 0f) {
+            Toast.makeText(this, "Enter length > 0 mm and speed > 0 mm/min", Toast.LENGTH_SHORT).show()
+            return
+        }
+        prefs.edit().putFloat("extrudeLength", length).putFloat("extrudeSpeed", speed).apply()
+        val toolPrefix = if (extruderCount > 1) "T$selectedExtruder\n" else ""
+        val delta = if (retract) -length else length
+        sendGcode("${toolPrefix}M83\nG1 E${fmt(delta)} F${fmt(speed)}\nM82")
     }
 
     private fun consolePanel(): View {
@@ -589,7 +707,7 @@ class MainActivity : Activity() {
                 val s = Socket(); s.connect(InetSocketAddress(p.host,p.port),5000); s.soTimeout = 1000
                 socket = s
                 synchronized(this) { writer = BufferedWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8)); connected = true }
-                main.post { refreshStatus(); appendConsole("Connected to ${p.host}:${p.port}"); main.removeCallbacks(poller); main.postDelayed(poller,1000); requestPsuState(); if (prefs.getBoolean("awake",true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+                main.post { refreshStatus(); appendConsole("Connected to ${p.host}:${p.port}"); main.removeCallbacks(poller); main.postDelayed(poller,1000); requestPsuState(); sendGcode("M115", false); if (prefs.getBoolean("awake",true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
                 val reader = BufferedReader(InputStreamReader(s.getInputStream(),Charsets.UTF_8))
                 while (connected && !s.isClosed) {
                     try { val line = reader.readLine() ?: break; main.post { parseReply(line) } } catch (_: java.net.SocketTimeoutException) { }
@@ -601,6 +719,9 @@ class MainActivity : Activity() {
 
     private fun disconnect() {
         connected = false; psuOn = null; psuCommandPending = false; updatePsuMenu(); main.removeCallbacks(poller)
+        extruderCount = 1
+        selectedExtruder = 0
+        refreshExtruderPicker()
         try { socket?.close() } catch (_: Exception) { }
         socket = null; synchronized(this) { writer = null }; window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); refreshStatus(); appendConsole("Disconnected")
     }
@@ -619,6 +740,11 @@ class MainActivity : Activity() {
             psuOn = psuState == 1
             psuCommandPending = false
             updatePsuMenu()
+        }
+        Regex("(?i)\\bEXTRUDER_COUNT\\s*:\\s*(\\d+)\\b").find(line)?.groupValues?.get(1)?.toIntOrNull()?.let { count ->
+            extruderCount = max(1, count)
+            selectedExtruder = selectedExtruder.coerceIn(0, extruderCount - 1)
+            refreshExtruderPicker()
         }
         val nozzle = Regex("(?i)\\bT(?:0)?\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)(?:\\s*/\\s*([0-9]+(?:\\.[0-9]+)?))?").find(line)
         val bed = Regex("(?i)\\bB\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)(?:\\s*/\\s*([0-9]+(?:\\.[0-9]+)?))?").find(line)
