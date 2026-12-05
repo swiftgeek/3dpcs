@@ -158,6 +158,20 @@ class MainActivity : Activity() {
         root.addView(headerDivider, LinearLayout.LayoutParams(-1, dp(1)))
         panelHost = FrameLayout(this)
         root.addView(panelHost, LinearLayout.LayoutParams(-1, 0, 1f))
+        
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            if (!::root.isInitialized) return@addOnGlobalLayoutListener
+            val r = android.graphics.Rect()
+            root.getWindowVisibleDisplayFrame(r)
+            val screenHeight = root.rootView.height
+            val keypadHeight = screenHeight - r.bottom
+            val isKeyboardOpen = keypadHeight > screenHeight * 0.15
+            val hide = isKeyboardOpen && activePanel == Panel.CONSOLE
+            if (::topPanel.isInitialized) topPanel.visibility = if (hide) View.GONE else View.VISIBLE
+            if (::controlsLayout.isInitialized) controlsLayout.visibility = if (hide) View.GONE else View.VISIBLE
+            if (::headerDivider.isInitialized) headerDivider.visibility = if (hide) View.GONE else View.VISIBLE
+        }
+
         setContentView(root)
         showPanel(activePanel)
         refreshStatus()
@@ -391,12 +405,6 @@ class MainActivity : Activity() {
             textSize = 14f
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, _, _ -> submitCommand(); true }
-            setOnFocusChangeListener { _, hasFocus ->
-                val hide = hasFocus && activePanel == Panel.CONSOLE
-                topPanel.visibility = if (hide) View.GONE else View.VISIBLE
-                if (::controlsLayout.isInitialized) controlsLayout.visibility = if (hide) View.GONE else View.VISIBLE
-                if (::headerDivider.isInitialized) headerDivider.visibility = if (hide) View.GONE else View.VISIBLE
-            }
         }
         historyButton = button("↺", accent) { showGcodeHistory() }.apply {
             textSize = 26f
