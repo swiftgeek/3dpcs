@@ -100,7 +100,6 @@ class MainActivity : Activity() {
     private var gcodeStatusLabel: TextView? = null
     private var startButton: Button? = null
     private var pauseButton: Button? = null
-    private var restartButton: Button? = null
     private val PICK_GCODE_FILE = 1001
 
     private val poller = object : Runnable {
@@ -434,16 +433,17 @@ class MainActivity : Activity() {
         box.addView(checkRow)
 
         val btnRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
-        startButton = button("Start", accent) { startGcodeSend() }.apply { isEnabled = gcodeFileLines.isNotEmpty() && !isSendingFile }
-        pauseButton = button("Pause", accent) { pauseGcodeSend() }.apply { isEnabled = isSendingFile }
+        startButton = button("Start", accent) {
+            if (gcodeFileIndex > 0 || isFilePaused || isSendingFile) {
+                restartGcodeSend()
+            } else {
+                startGcodeSend()
+            }
+        }
+        pauseButton = button("Pause", accent) { pauseGcodeSend() }
         btnRow1.addView(startButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) })
         btnRow1.addView(pauseButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
         box.addView(btnRow1)
-
-        val btnRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(8)) }
-        restartButton = button("Restart", accent) { restartGcodeSend() }.apply { isEnabled = isFilePaused }
-        btnRow2.addView(restartButton, LinearLayout.LayoutParams(-1, dp(44), 1f))
-        box.addView(btnRow2)
 
         updateSenderButtons()
         return box
@@ -489,10 +489,19 @@ class MainActivity : Activity() {
     }
 
     private fun updateSenderButtons() {
-        startButton?.isEnabled = gcodeFileLines.isNotEmpty() && !isSendingFile && !isFilePaused
-        pauseButton?.isEnabled = isSendingFile || isFilePaused
-        pauseButton?.text = if (isFilePaused) "Resume" else "Pause"
-        restartButton?.isEnabled = isFilePaused
+        val hasFile = gcodeFileLines.isNotEmpty()
+        val canStart = hasFile && !isSendingFile && gcodeFileIndex == 0
+        val canRestart = hasFile && (isFilePaused || isSendingFile || gcodeFileIndex > 0)
+        
+        startButton?.apply {
+            text = if (gcodeFileIndex > 0 || isFilePaused || isSendingFile) "Restart" else "Start"
+            background = rounded(if (canStart || canRestart) accent else 0xffb0bec5.toInt(), 12)
+        }
+
+        pauseButton?.apply {
+            text = if (isFilePaused) "Resume" else "Pause"
+            background = rounded(if (isSendingFile || isFilePaused) accent else 0xffb0bec5.toInt(), 12)
+        }
     }
 
     private fun startGcodeSend() {
