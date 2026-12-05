@@ -595,13 +595,9 @@ class MainActivity : Activity() {
     private fun consolePanel(): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Color.WHITE, 14); setPadding(dp(10), dp(8), dp(10), dp(8)) }
         val scroll = ScrollView(this).apply {
-            setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            setOnScrollChangeListener { _, _, _, _, _ ->
                 if (!isUpdatingText) {
-                    val child = getChildAt(0)
-                    if (child != null) {
-                        val maxScrollY = child.height - height
-                        userScrolledUp = scrollY < maxScrollY - dp(30)
-                    }
+                    userScrolledUp = canScrollVertically(1)
                 }
             }
         }
