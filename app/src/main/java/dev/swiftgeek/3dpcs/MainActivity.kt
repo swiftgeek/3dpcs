@@ -1055,7 +1055,18 @@ class MainActivity : Activity() {
 
     private fun appendConsole(line: String) {
         consoleLines.add(line); if (consoleLines.size > 300) consoleLines.removeAt(0)
-        if (::consoleText.isInitialized) { consoleText.text = consoleLines.joinToString("\n"); (consoleText.parent as? ScrollView)?.post { (consoleText.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN) } }
+        if (::consoleText.isInitialized) {
+            val scroll = consoleText.parent as? ScrollView
+            val atBottom = scroll?.let { 
+                it.scrollY >= (it.getChildAt(0)?.height ?: 0) - it.height - dp(24) 
+            } ?: true
+            
+            consoleText.text = consoleLines.joinToString("\n")
+            
+            if (atBottom) {
+                scroll?.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
     }
 
     private fun loadPrinters() {
