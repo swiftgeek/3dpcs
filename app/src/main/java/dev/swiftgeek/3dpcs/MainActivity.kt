@@ -510,7 +510,8 @@ class MainActivity : Activity() {
         isFilePaused = false
         expectedSendLine = 1
         updateSenderButtons()
-        sendNextGcodeLine()
+        awaitingOk = true
+        sendGcode("M110 N1", false)
     }
 
     private fun pauseGcodeSend() {
@@ -533,7 +534,8 @@ class MainActivity : Activity() {
         isFilePaused = false
         isSendingFile = true
         updateSenderButtons()
-        sendNextGcodeLine()
+        awaitingOk = true
+        sendGcode("M110 N1", false)
     }
 
     private fun sendNextGcodeLine() {
