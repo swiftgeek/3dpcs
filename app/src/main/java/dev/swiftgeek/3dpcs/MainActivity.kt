@@ -394,7 +394,11 @@ class MainActivity : Activity() {
     private fun consolePanel(): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Color.WHITE, 14); setPadding(dp(10), dp(8), dp(10), dp(8)) }
         val scroll = ScrollView(this)
-        consoleText = text(consoleLines.joinToString("\n"), 13, 0xff263238.toInt()).apply { typeface = android.graphics.Typeface.MONOSPACE; setPadding(dp(4), dp(4), dp(4), dp(4)) }
+        consoleText = text(consoleLines.joinToString("\n"), 13, 0xff263238.toInt()).apply { 
+            typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setTextIsSelectable(true)
+        }
         scroll.addView(consoleText)
         box.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
