@@ -1069,7 +1069,12 @@ class MainActivity : Activity() {
             consoleText.text = consoleLines.joinToString("\n")
             
             if (!userScrolledUp) {
-                scroll?.scrollTo(0, Int.MAX_VALUE)
+                scroll?.post {
+                    val child = scroll.getChildAt(0)
+                    if (child != null) {
+                        scroll.scrollTo(0, max(0, child.height - scroll.height))
+                    }
+                }
             }
         }
     }
