@@ -1058,13 +1058,15 @@ class MainActivity : Activity() {
         if (::consoleText.isInitialized) {
             val scroll = consoleText.parent as? ScrollView
             val atBottom = scroll?.let { 
-                it.scrollY >= (it.getChildAt(0)?.height ?: 0) - it.height - dp(30) 
+                it.scrollY >= (it.getChildAt(0)?.height ?: 0) - it.height - dp(40) 
             } ?: true
             
             consoleText.text = consoleLines.joinToString("\n")
             
-            if (atBottom) {
-                scroll?.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            scroll?.post {
+                if (atBottom) {
+                    scroll.fullScroll(View.FOCUS_DOWN)
+                }
             }
         }
     }
