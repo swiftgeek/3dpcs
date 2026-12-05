@@ -147,11 +147,11 @@ class MainActivity : Activity() {
         dpadColumn.addView(makeDpad(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         topPanel.addView(dpadColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.2f))
         val zBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0) }
-        val up = button("+", accent) { jog("Z", step) }
+        val up = button("▲", accent) { jog("Z", step) }
         zBox.addView(up, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
         zSlider = ZSlider(this).apply { onCommit = { value -> zPosition = value; sendGcode("G90\nG1 Z${fmt(value)} F600") } }
         zBox.addView(zSlider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        val down = button("−", accent) { jog("Z", -step) }
+        val down = button("▼", accent) { jog("Z", -step) }
         zBox.addView(down, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
         topPanel.addView(zBox, LinearLayout.LayoutParams(0, dp(210), 1.25f))
         root.addView(topPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(226)))
