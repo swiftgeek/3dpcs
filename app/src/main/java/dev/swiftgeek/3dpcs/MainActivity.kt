@@ -60,6 +60,9 @@ class MainActivity : Activity() {
     private var selectedExtruder = 0
     private var extruderPicker: NumberPicker? = null
     private var extruderTotalLabel: TextView? = null
+    private val extruderTemps = mutableMapOf<Int, Float>()
+    private val extruderTargets = mutableMapOf<Int, Float>()
+    private var extruderTempLabel: TextView? = null
     private val consoleLines = mutableListOf<String>()
     private val gcodeHistory = mutableListOf<String>()
     private val tempHistory = mutableListOf<Float>()
@@ -177,6 +180,7 @@ class MainActivity : Activity() {
         panelHost.removeAllViews()
         extruderPicker = null
         extruderTotalLabel = null
+        extruderTempLabel = null
         when (panel) {
             Panel.CONSOLE -> panelHost.addView(consolePanel())
             Panel.VIDEO -> panelHost.addView(TextView(this).apply { text = "Printer video stream\n\nNot configured"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(0xff65717b.toInt()); background = rounded(Color.WHITE, 14) })
@@ -253,6 +257,15 @@ class MainActivity : Activity() {
             isEnabled = extruderCount > 1
         }
         extruderTotalLabel?.text = "Total: $extruderCount"
+        
+        val cur = extruderTemps[selectedExtruder]
+        val tgt = extruderTargets[selectedExtruder]
+        extruderTempLabel?.text = if (cur != null) {
+            val tgtStr = if (tgt != null) " / ${fmt(tgt)}°C" else ""
+            "Temp: ${fmt(cur)}°C$tgtStr"
+        } else {
+            "Temp: —"
+        }
     }
 
     private fun extruderPanel(): View {
@@ -276,11 +289,19 @@ class MainActivity : Activity() {
         )
         extruderPicker = NumberPicker(this).apply {
             descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
-            setOnValueChangedListener { _, _, newVal -> selectedExtruder = newVal }
+            setOnValueChangedListener { _, _, newVal -> 
+                selectedExtruder = newVal
+                refreshExtruderPicker()
+            }
         }
         pickerRow.addView(extruderPicker, LinearLayout.LayoutParams(dp(96), dp(96)))
-        extruderTotalLabel = text("", 14, 0xff45515c.toInt()).apply { setPadding(dp(12), 0, 0, 0) }
-        pickerRow.addView(extruderTotalLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        
+        val infoCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+        extruderTotalLabel = text("", 14, 0xff45515c.toInt())
+        extruderTempLabel = text("", 14, 0xff45515c.toInt()).apply { setPadding(0, dp(4), 0, 0) }
+        infoCol.addView(extruderTotalLabel)
+        infoCol.addView(extruderTempLabel)
+        pickerRow.addView(infoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         content.addView(pickerRow)
         refreshExtruderPicker()
 
@@ -746,13 +767,27 @@ class MainActivity : Activity() {
             selectedExtruder = selectedExtruder.coerceIn(0, extruderCount - 1)
             refreshExtruderPicker()
         }
-        val nozzle = Regex("(?i)\\bT(?:0)?\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)(?:\\s*/\\s*([0-9]+(?:\\.[0-9]+)?))?").find(line)
         val bed = Regex("(?i)\\bB\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)(?:\\s*/\\s*([0-9]+(?:\\.[0-9]+)?))?").find(line)
-        nozzle?.groupValues?.get(1)?.toFloatOrNull()?.let { tempHistory.add(it); if (tempHistory.size > 80) tempHistory.removeAt(0) }
-        nozzle?.groupValues?.getOrNull(2)?.takeIf { it.isNotEmpty() }?.toFloatOrNull()?.let { nozzleTarget = it }
+        Regex("(?i)\\bT([0-9]+)?\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)(?:\\s*/\\s*([0-9]+(?:\\.[0-9]+)?))?").findAll(line).forEach { match ->
+            val tool = match.groupValues[1].toIntOrNull() ?: 0
+            val cur = match.groupValues[2].toFloatOrNull()
+            val tgt = match.groupValues[3].toFloatOrNull()
+            if (cur != null) {
+                extruderTemps[tool] = cur
+                if (tool == 0) {
+                    tempHistory.add(cur)
+                    if (tempHistory.size > 80) tempHistory.removeAt(0)
+                }
+            }
+            if (tgt != null) {
+                extruderTargets[tool] = tgt
+                if (tool == 0) nozzleTarget = tgt
+            }
+        }
         bed?.groupValues?.get(1)?.toFloatOrNull()?.let { bedTempHistory.add(it); if (bedTempHistory.size > 80) bedTempHistory.removeAt(0) }
         bed?.groupValues?.getOrNull(2)?.takeIf { it.isNotEmpty() }?.toFloatOrNull()?.let { bedTarget = it }
-        if (nozzle != null || bed != null) refreshTemperatureDisplay()
+        if (extruderTemps.isNotEmpty() || bed != null) refreshTemperatureDisplay()
+        refreshExtruderPicker()
         val z = Regex("Z:([+-]?[0-9]+(?:\\.[0-9]+)?)").find(line)?.groupValues?.get(1)?.toFloatOrNull()
         if (z != null) { zPosition = z; zHistory.add(z); if (zHistory.size > 80) zHistory.removeAt(0); zSlider.invalidate(); if (activePanel == Panel.ZGRAPH) showPanel(activePanel) }
     }
