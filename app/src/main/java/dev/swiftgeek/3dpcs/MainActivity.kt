@@ -91,6 +91,13 @@ class MainActivity : Activity() {
     private val colors = intArrayOf(0xfff44336.toInt(),0xffe91e63.toInt(),0xff9c27b0.toInt(),0xff673ab7.toInt(),0xff3f51b5.toInt(),0xff2196f3.toInt(),0xff03a9f4.toInt(),0xff00bcd4.toInt(),0xff009688.toInt(),0xff4caf50.toInt(),0xff8bc34a.toInt(),0xffcddc39.toInt(),0xffffeb3b.toInt(),0xffffc107.toInt(),0xffff9800.toInt(),0xffff5722.toInt())
     private val colorNames = arrayOf("Red","Pink","Purple","Deep purple","Indigo","Blue","Light blue","Cyan","Teal","Green","Light green","Lime","Yellow","Amber","Orange","Deep orange")
     
+    private val isDark get() = prefs.getBoolean("darkMode", false)
+    private val bgCol get() = if (isDark) 0xff121212.toInt() else 0xfff4f6f8.toInt()
+    private val cardCol get() = if (isDark) 0xff1e1e1e.toInt() else Color.WHITE
+    private val textCol get() = if (isDark) 0xffe0e0e0.toInt() else 0xff45515c.toInt()
+    private val subTextCol get() = if (isDark) 0xff9e9e9e.toInt() else 0xff77818a.toInt()
+    private val divCol get() = if (isDark) 0xff2c2c2c.toInt() else 0xffdce1e5.toInt()
+
     private var gcodeFileLines = mutableListOf<String>()
     private var gcodeFileName: String? = null
     private var gcodeFileIndex = 0
@@ -123,10 +130,10 @@ class MainActivity : Activity() {
     }
 
     private fun buildMain() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); setBackgroundColor(0xfff4f6f8.toInt()) }
-        topPanel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP; background = rounded(Color.WHITE, 18); setPadding(dp(8), dp(8), dp(8), dp(8)) }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); setBackgroundColor(bgCol) }
+        topPanel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP; background = rounded(cardCol, 18); setPadding(dp(8), dp(8), dp(8), dp(8)) }
         val dpadColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP }
-        status = text(if (connected) "Connected" else "Disconnected", 14, 0xff45515c.toInt()).apply { setTypeface(null, android.graphics.Typeface.BOLD); gravity = Gravity.START or Gravity.CENTER_VERTICAL }
+        status = text(if (connected) "Connected" else "Disconnected", 14, textCol).apply { setTypeface(null, android.graphics.Typeface.BOLD); gravity = Gravity.START or Gravity.CENTER_VERTICAL }
         val dpadHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val menu = button("☰", accent) { showMainMenu(it) }
         dpadHeader.addView(menu, LinearLayout.LayoutParams(dp(48), dp(42)))
@@ -144,7 +151,7 @@ class MainActivity : Activity() {
         topPanel.addView(zBox, LinearLayout.LayoutParams(0, dp(210), 1.25f))
         root.addView(topPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(226)))
         controlsLayout = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6)) }
-        controlsLayout.addView(text("Step", 14, Color.DKGRAY))
+        controlsLayout.addView(text("Step", 14, subTextCol))
         val spinner = Spinner(this)
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, arrayOf("0.1 mm", "1 mm", "10 mm", "100 mm"))
         spinner.setSelection(1)
@@ -171,7 +178,7 @@ class MainActivity : Activity() {
         }
         controlsLayout.addView(home, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(controlsLayout)
-        headerDivider = View(this).apply { setBackgroundColor(0xffdce1e5.toInt()) }
+        headerDivider = View(this).apply { setBackgroundColor(divCol) }
         root.addView(headerDivider, LinearLayout.LayoutParams(-1, dp(1)))
         panelHost = FrameLayout(this)
         root.addView(panelHost, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -198,7 +205,7 @@ class MainActivity : Activity() {
         val grid = android.widget.GridLayout(this).apply { rowCount = 3; columnCount = 3; useDefaultMargins = false; alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS }
         val up = button("▲", accent) { jog("Y", step) }
         val left = button("◀", accent) { jog("X", -step) }
-        val center = text("XY", 12, 0xff77818a.toInt()).apply { gravity = Gravity.CENTER }
+        val center = text("XY", 12, subTextCol).apply { gravity = Gravity.CENTER }
         val right = button("▶", accent) { jog("X", step) }
         val down = button("▼", accent) { jog("Y", -step) }
         for (pair in listOf(0 to 0, 0 to 1, 0 to 2, 1 to 0, 1 to 1, 1 to 2, 2 to 0, 2 to 1, 2 to 2)) {
@@ -220,7 +227,7 @@ class MainActivity : Activity() {
         if (::headerDivider.isInitialized) headerDivider.visibility = View.VISIBLE
         when (panel) {
             Panel.CONSOLE -> panelHost.addView(consolePanel())
-            Panel.VIDEO -> panelHost.addView(TextView(this).apply { text = "Printer video stream\n\nNot configured"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(0xff65717b.toInt()); background = rounded(Color.WHITE, 14) })
+            Panel.VIDEO -> panelHost.addView(TextView(this).apply { text = "Printer video stream\n\nNot configured"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(subTextCol); background = rounded(cardCol, 14) })
             Panel.XY -> panelHost.addView(XYPad(this))
             Panel.TEMP -> panelHost.addView(temperaturePanel())
             Panel.ZGRAPH -> panelHost.addView(HistoryGraph(this, "Z height (mm)", zHistory, accent))
@@ -230,10 +237,10 @@ class MainActivity : Activity() {
     }
 
     private fun temperaturePanel(): View {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Color.WHITE, 14); setPadding(dp(10), dp(8), dp(10), dp(8)) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(cardCol, 14); setPadding(dp(10), dp(8), dp(10), dp(8)) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         header.addView(button("Set", accent) { showTemperatureDialog() }, LinearLayout.LayoutParams(dp(76), dp(40)))
-        temperatureTargetsLabel = text("", 13, 0xff45515c.toInt()).apply { setPadding(dp(8), 0, 0, 0) }
+        temperatureTargetsLabel = text("", 13, textCol).apply { setPadding(dp(8), 0, 0, 0) }
         header.addView(temperatureTargetsLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(header, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         temperatureGraph = TemperatureGraph(this)
@@ -245,7 +252,7 @@ class MainActivity : Activity() {
     private fun showTemperatureDialog() {
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), 0) }
         fun field(labelText: String, value: String): EditText {
-            form.addView(TextView(this).apply { text = labelText; textSize = 12f; setTextColor(0xff45515c.toInt()); setPadding(0, dp(6), 0, dp(2)); setTypeface(null, android.graphics.Typeface.BOLD) })
+            form.addView(TextView(this).apply { text = labelText; textSize = 12f; setTextColor(textCol); setPadding(0, dp(6), 0, dp(2)); setTypeface(null, android.graphics.Typeface.BOLD) })
             return EditText(this).apply {
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                 setSingleLine(true)
@@ -306,7 +313,7 @@ class MainActivity : Activity() {
     private fun extruderPanel(): View {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(Color.WHITE, 14)
+            background = rounded(cardCol, 14)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         val scroll = ScrollView(this)
@@ -319,7 +326,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(8))
         }
         pickerRow.addView(
-            text("Extruder", 14, 0xff45515c.toInt()).apply { setTypeface(null, android.graphics.Typeface.BOLD) },
+            text("Extruder", 14, textCol).apply { setTypeface(null, android.graphics.Typeface.BOLD) },
             LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT)
         )
         extruderPicker = NumberPicker(this).apply {
@@ -332,8 +339,8 @@ class MainActivity : Activity() {
         pickerRow.addView(extruderPicker, LinearLayout.LayoutParams(dp(96), dp(96)))
         
         val infoCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-        extruderTotalLabel = text("", 14, 0xff45515c.toInt())
-        extruderTempLabel = text("", 14, 0xff45515c.toInt()).apply { setPadding(0, dp(4), 0, 0) }
+        extruderTotalLabel = text("", 14, textCol)
+        extruderTempLabel = text("", 14, textCol).apply { setPadding(0, dp(4), 0, 0) }
         infoCol.addView(extruderTotalLabel)
         infoCol.addView(extruderTempLabel)
         pickerRow.addView(infoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -348,7 +355,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(4), 0, dp(4))
             }
             row.addView(
-                text(labelText, 14, 0xff45515c.toInt()).apply { setTypeface(null, android.graphics.Typeface.BOLD) },
+                text(labelText, 14, textCol).apply { setTypeface(null, android.graphics.Typeface.BOLD) },
                 LinearLayout.LayoutParams(dp(116), ViewGroup.LayoutParams.WRAP_CONTENT)
             )
             val input = EditText(this).apply {
@@ -410,7 +417,7 @@ class MainActivity : Activity() {
     }
 
     private fun gcodeSenderPanel(): View {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Color.WHITE, 14); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(cardCol, 14); setPadding(dp(12), dp(10), dp(12), dp(10)) }
         
         val loadBtn = button("Load G-code File", accent) {
             val intent = android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).apply {
@@ -421,12 +428,12 @@ class MainActivity : Activity() {
         }
         box.addView(loadBtn, LinearLayout.LayoutParams(-1, dp(44)))
 
-        gcodeStatusLabel = text(gcodeFileName?.let { "Loaded: $it (${gcodeFileLines.size} lines)" } ?: "No file loaded", 14, 0xff45515c.toInt()).apply {
+        gcodeStatusLabel = text(gcodeFileName?.let { "Loaded: $it (${gcodeFileLines.size} lines)" } ?: "No file loaded", 14, textCol).apply {
             setPadding(0, dp(12), 0, dp(2))
         }
         box.addView(gcodeStatusLabel)
 
-        gcodeLineLabel = text("Last sent line: —", 14, 0xff45515c.toInt()).apply {
+        gcodeLineLabel = text("Last sent line: —", 14, textCol).apply {
             setPadding(0, 0, 0, dp(8))
         }
         box.addView(gcodeLineLabel)
@@ -437,7 +444,7 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> useChecksums = checked }
         }
         checkRow.addView(checksumSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        checkRow.addView(text("Send line numbers & checksums", 14, 0xff45515c.toInt()).apply { setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        checkRow.addView(text("Send line numbers & checksums", 14, textCol).apply { setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(checkRow)
 
         val btnRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
@@ -608,7 +615,7 @@ class MainActivity : Activity() {
     }
 
     private fun consolePanel(): View {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Color.WHITE, 14); setPadding(dp(10), dp(8), dp(10), dp(8)) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(cardCol, 14); setPadding(dp(10), dp(8), dp(10), dp(8)) }
         val scroll = ScrollView(this).apply {
             setOnScrollChangeListener { _, _, _, _, _ ->
                 if (!isUpdatingText) {
@@ -616,7 +623,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        consoleText = text(consoleLines.joinToString("\n"), 13, 0xff263238.toInt()).apply { 
+        consoleText = text(consoleLines.joinToString("\n"), 13, if (isDark) 0xffcfd8dc.toInt() else 0xff263238.toInt()).apply { 
             typeface = android.graphics.Typeface.MONOSPACE
             setPadding(dp(4), dp(4), dp(4), dp(4))
             setTextIsSelectable(true)
@@ -727,7 +734,7 @@ class MainActivity : Activity() {
 
     private fun showMainMenu(anchor: View) {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
-        content.addView(text("Current view:", 14, 0xff45515c.toInt()).apply { setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, dp(4), 0, dp(4)) })
+        content.addView(text("Current view:", 14, textCol).apply { setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, dp(4), 0, dp(4)) })
         val choices = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         loadPanelOrder().forEach { panel ->
             val radio = RadioButton(this).apply {
@@ -737,10 +744,10 @@ class MainActivity : Activity() {
             choices.addView(radio)
         }
         content.addView(choices)
-        val separator = View(this).apply { setBackgroundColor(0xffdce1e5.toInt()) }
+        val separator = View(this).apply { setBackgroundColor(divCol) }
         content.addView(separator, LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(0, dp(8), 0, dp(8)) })
         val psuRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), 0, dp(4)) }
-        psuStateLabel = text("Power supply: ${psuStateText()}", 16, 0xff263238.toInt()).apply { gravity = Gravity.CENTER_VERTICAL }
+        psuStateLabel = text("Power supply: ${psuStateText()}", 16, textCol).apply { gravity = Gravity.CENTER_VERTICAL }
         psuRow.addView(psuStateLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         psuSwitch = Switch(this).apply {
             isChecked = psuOn == true
@@ -786,7 +793,7 @@ class MainActivity : Activity() {
     }
 
     private fun addMenuAction(parent: LinearLayout, label: String, action: () -> Unit) {
-        val item = TextView(this).apply { text = label; textSize = 16f; setTextColor(0xff263238.toInt()); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(12)); setOnClickListener { menuDialog?.dismiss(); action() } }
+        val item = TextView(this).apply { text = label; textSize = 16f; setTextColor(textCol); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(12)); setOnClickListener { menuDialog?.dismiss(); action() } }
         parent.addView(item, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
@@ -794,7 +801,7 @@ class MainActivity : Activity() {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)) }
         var dialog: AlertDialog? = null
         fun addRow(label: String, action: () -> Unit) {
-            val item = TextView(this).apply { text = label; textSize = 16f; setTextColor(0xff263238.toInt()); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(12)); setOnClickListener { dialog?.dismiss(); action() } }
+            val item = TextView(this).apply { text = label; textSize = 16f; setTextColor(textCol); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(12), dp(4), dp(12)); setOnClickListener { dialog?.dismiss(); action() } }
             content.addView(item, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         addRow("Current printer: ${printers.getOrNull(selectedPrinter)?.name ?: "None selected"}  ›") { showPrinterPicker() }
@@ -810,7 +817,7 @@ class MainActivity : Activity() {
                 .show()
         }
         val awakeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), 0, dp(4)) }
-        val awakeLabel = text("Keep screen awake while connected", 16, 0xff263238.toInt()).apply { gravity = Gravity.CENTER_VERTICAL }
+        val awakeLabel = text("Keep screen awake while connected", 16, textCol).apply { gravity = Gravity.CENTER_VERTICAL }
         awakeRow.addView(awakeLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val awakeSwitch = Switch(this).apply {
             isChecked = prefs.getBoolean("awake", true)
@@ -818,11 +825,25 @@ class MainActivity : Activity() {
         awakeRow.addView(awakeSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         content.addView(awakeRow, LinearLayout.LayoutParams(-1, dp(48)))
 
+        val darkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), 0, dp(4)) }
+        val darkLabel = text("Dark mode", 16, textCol).apply { gravity = Gravity.CENTER_VERTICAL }
+        darkRow.addView(darkLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val darkSwitch = Switch(this).apply {
+            isChecked = isDark
+        }
+        darkRow.addView(darkSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(darkRow, LinearLayout.LayoutParams(-1, dp(48)))
+
         dialog = AlertDialog.Builder(this).setTitle("Settings").setView(content).setPositiveButton("Save", null).setNegativeButton("Close", null).create()
         dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            prefs.edit().putBoolean("awake", awakeSwitch.isChecked).apply()
+            val darkChanged = darkSwitch.isChecked != isDark
+            prefs.edit()
+                .putBoolean("awake", awakeSwitch.isChecked)
+                .putBoolean("darkMode", darkSwitch.isChecked)
+                .apply()
             if (connected && awakeSwitch.isChecked) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             dialog.dismiss()
+            if (darkChanged) recreate()
         } }
         dialog.show()
     }
@@ -927,7 +948,7 @@ class MainActivity : Activity() {
         val old = index?.let { printers[it] }
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(4),dp(20),0) }
         fun field(labelText: String, value: String, number: Boolean = false): EditText {
-            form.addView(TextView(this).apply { text = labelText; textSize = 12f; setTextColor(0xff45515c.toInt()); setPadding(0, dp(6), 0, dp(2)); setTypeface(null, android.graphics.Typeface.BOLD) })
+            form.addView(TextView(this).apply { text = labelText; textSize = 12f; setTextColor(textCol); setPadding(0, dp(6), 0, dp(2)); setTypeface(null, android.graphics.Typeface.BOLD) })
             return EditText(this).apply {
                 setText(value)
                 if (number) inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -1073,7 +1094,7 @@ class MainActivity : Activity() {
     private fun refreshStatus() {
         if (!::status.isInitialized) return
         status.text = if (connected) "● Connected · ${printers.getOrNull(selectedPrinter)?.name ?: "Printer"}" else "○ ${printers.getOrNull(selectedPrinter)?.name ?: "No printer selected"} · Disconnected"
-        status.setTextColor(if (connected) accent else 0xff5d6872.toInt())
+        status.setTextColor(if (connected) accent else subTextCol)
     }
 
     private fun appendConsole(line: String) {
@@ -1118,11 +1139,11 @@ class MainActivity : Activity() {
             super.onDraw(c); val p=printer; val ratio=if (p == null) 1f else p.bedX/p.bedY
             val w=width.toFloat(); val h=height.toFloat(); var rw=w*.9f; var rh=rw/ratio; if (rh>h*.88f) { rh=h*.88f; rw=rh*ratio }
             val l=(w-rw)/2; val t=(h-rh)/2
-            paint.color=Color.WHITE; c.drawRoundRect(0f,0f,w,h,dp(14).toFloat(),dp(14).toFloat(),paint)
-            paint.color=0xffe9eef1.toInt(); c.drawRoundRect(l,t,l+rw,t+rh,dp(8).toFloat(),dp(8).toFloat(),paint)
-            paint.color=0xffc4cdd3.toInt(); paint.style=Paint.Style.STROKE; paint.strokeWidth=dp(1).toFloat(); c.drawRoundRect(l,t,l+rw,t+rh,dp(8).toFloat(),dp(8).toFloat(),paint); paint.style=Paint.Style.FILL
+            paint.color=cardCol; c.drawRoundRect(0f,0f,w,h,dp(14).toFloat(),dp(14).toFloat(),paint)
+            paint.color=if (isDark) 0xff252525.toInt() else 0xffe9eef1.toInt(); c.drawRoundRect(l,t,l+rw,t+rh,dp(8).toFloat(),dp(8).toFloat(),paint)
+            paint.color=if (isDark) 0xff383838.toInt() else 0xffc4cdd3.toInt(); paint.style=Paint.Style.STROKE; paint.strokeWidth=dp(1).toFloat(); c.drawRoundRect(l,t,l+rw,t+rh,dp(8).toFloat(),dp(8).toFloat(),paint); paint.style=Paint.Style.FILL
             paint.color=accent; c.drawCircle(l+(xPosition/(p?.bedX ?: 220f)).coerceIn(0f,1f)*rw,t+rh-(yPosition/(p?.bedY ?: 220f)).coerceIn(0f,1f)*rh,dp(8).toFloat(),paint)
-            paint.color=0xff4c5961.toInt(); paint.textSize=dp(12).toFloat(); c.drawText("Touch bed to move X/Y",l,t+rh+dp(22),paint)
+            paint.color=subTextCol; paint.textSize=dp(12).toFloat(); c.drawText("Touch bed to move X/Y",l,t+rh+dp(22),paint)
         }
         override fun onTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
@@ -1177,7 +1198,7 @@ class MainActivity : Activity() {
         private var tracking=false
         private var canceled=false
         var onCommit: ((Float)->Unit)?=null
-        override fun onDraw(c: Canvas) { super.onDraw(c); val cx=width/2f; val top=dp(12).toFloat(); val bottom=height-dp(12).toFloat(); val range=(printers.getOrNull(selectedPrinter)?.zMax ?: 250f).coerceAtLeast(1f); val displayedPosition=if(tracking) value else zPosition; val y=bottom-(displayedPosition/range).coerceIn(0f,1f)*(bottom-top); paint.color=if(tracking&&canceled)0xffc6cbd0.toInt() else 0xffd7e2e4.toInt(); paint.strokeWidth=dp(10).toFloat(); paint.strokeCap=Paint.Cap.ROUND;c.drawLine(cx,top,cx,bottom,paint); paint.color=if(tracking&&canceled)0xff9ea5aa.toInt() else accent;c.drawLine(cx,bottom,cx,y,paint);paint.color=Color.WHITE;c.drawCircle(cx,y,dp(14).toFloat(),paint);paint.color=if(tracking&&canceled)0xff9ea5aa.toInt() else accent;c.drawCircle(cx,y,dp(10).toFloat(),paint);paint.color=0xff36434b.toInt();paint.textSize=dp(11).toFloat();val label="Z ${fmt(displayedPosition)}";c.drawText(label,cx-paint.measureText(label)/2,dp(10).toFloat(),paint) }
+        override fun onDraw(c: Canvas) { super.onDraw(c); val cx=width/2f; val top=dp(12).toFloat(); val bottom=height-dp(12).toFloat(); val range=(printers.getOrNull(selectedPrinter)?.zMax ?: 250f).coerceAtLeast(1f); val displayedPosition=if(tracking) value else zPosition; val y=bottom-(displayedPosition/range).coerceIn(0f,1f)*(bottom-top); paint.color=if(tracking&&canceled)0xffc6cbd0.toInt() else 0xffd7e2e4.toInt(); paint.strokeWidth=dp(10).toFloat(); paint.strokeCap=Paint.Cap.ROUND;c.drawLine(cx,top,cx,bottom,paint); paint.color=if(tracking&&canceled)0xff9ea5aa.toInt() else accent;c.drawLine(cx,bottom,cx,y,paint);paint.color=Color.WHITE;c.drawCircle(cx,y,dp(14).toFloat(),paint);paint.color=if(tracking&&canceled)0xff9ea5aa.toInt() else accent;c.drawCircle(cx,y,dp(10).toFloat(),paint);paint.color=textCol;paint.textSize=dp(11).toFloat();val label="Z ${fmt(displayedPosition)}";c.drawText(label,cx-paint.measureText(label)/2,dp(10).toFloat(),paint) }
         override fun onTouchEvent(e: MotionEvent): Boolean { val top=dp(12).toFloat();val bottom=height-dp(12).toFloat();val inside=e.x>=0&&e.x<=width&&e.y>=0&&e.y<=height
             when(e.action){ MotionEvent.ACTION_DOWN -> { tracking=true;canceled=false;update(e.y,top,bottom);parent.requestDisallowInterceptTouchEvent(true);invalidate();return true }
                 MotionEvent.ACTION_MOVE -> { canceled=!inside;if(inside) update(e.y,top,bottom);invalidate();return true }
@@ -1189,7 +1210,7 @@ class MainActivity : Activity() {
 
     private inner class HistoryGraph(ctx: android.content.Context, private val title:String, private val values:List<Float>, private val color:Int) : View(ctx) {
         private val p=Paint(Paint.ANTI_ALIAS_FLAG)
-        override fun onDraw(c:Canvas){super.onDraw(c);p.color=Color.WHITE;c.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),dp(14).toFloat(),dp(14).toFloat(),p);p.color=0xff263238.toInt();p.textSize=dp(15).toFloat();c.drawText(title,dp(14).toFloat(),dp(26).toFloat(),p);val l=dp(36).toFloat();val r=width-dp(12).toFloat();val t=dp(44).toFloat();val b=height-dp(26).toFloat();p.color=0xffdfe5e8.toInt();p.strokeWidth=1f;for(i in 0..3)c.drawLine(l,t+(b-t)*i/3,r,t+(b-t)*i/3,p);if(values.isEmpty()){p.color=0xff77818a.toInt();p.textSize=dp(13).toFloat();c.drawText("Waiting for printer data…",l+dp(8), (t+b)/2,p);return};val lo=values.minOrNull() ?: 0f;val hi=values.maxOrNull() ?: 1f;val span=max(.1f,hi-lo);val path=Path();values.forEachIndexed{i,v->val x=l+(r-l)*i/max(1,values.size-1);val y=b-(v-lo)/span*(b-t);if(i==0)path.moveTo(x,y)else path.lineTo(x,y)};p.color=color;p.style=Paint.Style.STROKE;p.strokeWidth=dp(3).toFloat();c.drawPath(path,p);p.style=Paint.Style.FILL;p.textSize=dp(12).toFloat();c.drawText("${fmt(hi)}",dp(4).toFloat(),t+dp(4),p);c.drawText("${fmt(lo)}",dp(4).toFloat(),b,p)}
+        override fun onDraw(c:Canvas){super.onDraw(c);p.color=cardCol;c.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),dp(14).toFloat(),dp(14).toFloat(),p);p.color=textCol;p.textSize=dp(15).toFloat();c.drawText(title,dp(14).toFloat(),dp(26).toFloat(),p);val l=dp(36).toFloat();val r=width-dp(12).toFloat();val t=dp(44).toFloat();val b=height-dp(26).toFloat();p.color=divCol;p.strokeWidth=1f;for(i in 0..3)c.drawLine(l,t+(b-t)*i/3,r,t+(b-t)*i/3,p);if(values.isEmpty()){p.color=subTextCol;p.textSize=dp(13).toFloat();c.drawText("Waiting for printer data…",l+dp(8), (t+b)/2,p);return};val lo=values.minOrNull() ?: 0f;val hi=values.maxOrNull() ?: 1f;val span=max(.1f,hi-lo);val path=Path();values.forEachIndexed{i,v->val x=l+(r-l)*i/max(1,values.size-1);val y=b-(v-lo)/span*(b-t);if(i==0)path.moveTo(x,y)else path.lineTo(x,y)};p.color=color;p.style=Paint.Style.STROKE;p.strokeWidth=dp(3).toFloat();c.drawPath(path,p);p.style=Paint.Style.FILL;p.textSize=dp(12).toFloat();c.drawText("${fmt(hi)}",dp(4).toFloat(),t+dp(4),p);c.drawText("${fmt(lo)}",dp(4).toFloat(),b,p)}
     }
 
     private inner class TemperatureGraph(ctx: android.content.Context) : View(ctx) {
@@ -1201,7 +1222,7 @@ class MainActivity : Activity() {
             val top = dp(16).toFloat()
             val bottom = height - dp(28).toFloat()
             if (right <= left || bottom <= top) return
-            paint.color = 0xffdfe5e8.toInt()
+            paint.color = divCol
             paint.strokeWidth = dp(1).toFloat()
             for (i in 0..3) {
                 val y = top + (bottom - top) * i / 3
@@ -1209,7 +1230,7 @@ class MainActivity : Activity() {
             }
             val allValues = tempHistory + bedTempHistory + listOfNotNull(nozzleTarget, bedTarget)
             if (allValues.isEmpty()) {
-                paint.color = 0xff77818a.toInt()
+                paint.color = subTextCol
                 paint.textSize = dp(13).toFloat()
                 c.drawText("Waiting for printer data…", left + dp(8), (top + bottom) / 2, paint)
                 return
@@ -1246,7 +1267,7 @@ class MainActivity : Activity() {
             drawSeries(tempHistory, nozzleColor)
             drawSeries(bedTempHistory, bedColor)
             paint.textSize = dp(11).toFloat()
-            paint.color = 0xff58636b.toInt()
+            paint.color = subTextCol
             c.drawText("${fmt(high)}°", dp(2).toFloat(), top + dp(4), paint)
             c.drawText("${fmt(low)}°", dp(2).toFloat(), bottom, paint)
             paint.color = nozzleColor
