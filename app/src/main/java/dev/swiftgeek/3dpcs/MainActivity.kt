@@ -83,6 +83,7 @@ class MainActivity : Activity() {
     private lateinit var commandInput: EditText
     private lateinit var historyButton: Button
     private var userScrolledUp = false
+    private var isUpdatingText = false
     private lateinit var topPanel: LinearLayout
     private lateinit var controlsLayout: LinearLayout
     private lateinit var headerDivider: View
@@ -595,10 +596,12 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Color.WHITE, 14); setPadding(dp(10), dp(8), dp(10), dp(8)) }
         val scroll = ScrollView(this).apply {
             setOnScrollChangeListener { _, _, scrollY, _, _ ->
-                val child = getChildAt(0)
-                if (child != null) {
-                    val maxScrollY = child.height - height
-                    userScrolledUp = scrollY < maxScrollY - dp(30)
+                if (!isUpdatingText) {
+                    val child = getChildAt(0)
+                    if (child != null) {
+                        val maxScrollY = child.height - height
+                        userScrolledUp = scrollY < maxScrollY - dp(30)
+                    }
                 }
             }
         }
@@ -1066,7 +1069,9 @@ class MainActivity : Activity() {
         consoleLines.add(line); if (consoleLines.size > 300) consoleLines.removeAt(0)
         if (::consoleText.isInitialized) {
             val scroll = consoleText.parent as? ScrollView
+            isUpdatingText = true
             consoleText.text = consoleLines.joinToString("\n")
+            isUpdatingText = false
             
             if (!userScrolledUp) {
                 scroll?.post {
